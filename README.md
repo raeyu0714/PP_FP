@@ -2,6 +2,19 @@
 
 Self-contained 3D, two-field S7 stencil and a common benchmark. Compares OpenMP CPU-only, CUDA-resident GPU-only, and genuine CPU+GPU Z-slab cooperation with either a fixed or an input-aware split. Hybrid T=1 is the integration baseline, not a claim of speedup over a resident GPU.
 
+## GPU4: submit like PP-HW4
+
+From the PP_FP checkout on the GPU4 login node:
+
+```bash
+bash scripts/bench.sh all smoke                  # build and validate all four modes
+bash scripts/bench.sh all R14                    # smoke, then five measured trials per mode
+bash scripts/bench.sh all A01 A05                # shape comparison in one allocation
+CPUS=8 TRIALS=3 bash scripts/bench.sh all R14     # adjust to the available allocation
+```
+
+Uses `srun -p nvidia -N1 -n1 --gres=gpu:nvidia:1`, CUDA module `cuda/13.3`, and a five-minute default. Builds on the allocated node and stops on a build or smoke failure. It never calls the HW4 judge. Output is written under `results/<timestamp>_<mode>_*`: `srun.log`, `environment.log`, `build.log`, `smoke.csv`, `bench.csv` (for perf), and `run.exit`. `WALLTIME`, `CPUS`, `TRIALS`, `WARMUP`, and `CASE_TIMEOUT` are optional environment overrides. `all perf` runs the three perf cases; run a smaller selection when allocation time is limited.
+
 ## Run on an RTX 5090
 
 Use a CUDA toolkit that supports `sm_120` (e.g. CUDA 13.3), CMake 3.18+ with CUDA architecture support for your toolchain, a C++17 compiler, OpenMP, and Python 3. NumPy is optional for smoke but recommended for large cases. Set the thread count to the CPU allocation, not the node total.
