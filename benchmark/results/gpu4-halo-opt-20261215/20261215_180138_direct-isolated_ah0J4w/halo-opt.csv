@@ -1,0 +1,2 @@
+case,nx,ny,nz,steps,mode,trial,time_ms,process_wall_ms,gstencil_s,err_tol,status,metrics_json
+A05,1024,32,1024,100,halo-direct,-1,,,,,FAIL,"""halo-direct exited 1: ppfp: cudaMemcpy(in,state.data()+p*k,m*sizeof(float),cudaMemcpyHostToDevice): invalid argument\n """
