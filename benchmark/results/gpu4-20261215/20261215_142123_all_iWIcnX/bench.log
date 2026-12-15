@@ -1,0 +1,5 @@
+R14 cpu: AC 5 runs median=317.428015 ms
+R14 gpu: AC 5 runs median=1.919903 ms
+R14 hybrid-fixed: AC 5 runs median=321.548354 ms
+R14 hybrid-adaptive: AC 5 runs median=289.178839 ms
+Saved /home/pp26s108/pp-fp-runs/1dc0534/results/20261215_142123_all_iWIcnX/bench.csv

@@ -1,0 +1,5 @@
+A01 cpu: AC 5 runs median=1197.703351 ms
+A01 gpu: AC 5 runs median=3.581195 ms
+A01 hybrid-fixed: AC 5 runs median=675.704532 ms
+A01 hybrid-adaptive: AC 5 runs median=794.313212 ms
+Saved /home/pp26s108/pp-fp-runs/1dc0534/results/20261215_141913_all_l0S81a/bench.csv

@@ -1,0 +1,21 @@
+zero cpu: AC 1 runs median=0.000140 ms
+zero gpu: AC 1 runs median=0.000000 ms
+zero hybrid-fixed: AC 1 runs median=0.000000 ms
+zero hybrid-adaptive: AC 1 runs median=0.000000 ms
+left cpu: AC 1 runs median=0.002850 ms
+left gpu: AC 1 runs median=0.095421 ms
+left hybrid-fixed: AC 1 runs median=0.160551 ms
+left hybrid-adaptive: AC 1 runs median=0.153511 ms
+right cpu: AC 1 runs median=0.006020 ms
+right gpu: AC 1 runs median=0.093071 ms
+right hybrid-fixed: AC 1 runs median=0.156991 ms
+right hybrid-adaptive: AC 1 runs median=0.153661 ms
+odd cpu: AC 1 runs median=0.045570 ms
+odd gpu: AC 1 runs median=0.109120 ms
+odd hybrid-fixed: AC 1 runs median=0.284782 ms
+odd hybrid-adaptive: AC 1 runs median=0.277942 ms
+even cpu: AC 1 runs median=0.111071 ms
+even gpu: AC 1 runs median=0.114341 ms
+even hybrid-fixed: AC 1 runs median=0.432663 ms
+even hybrid-adaptive: AC 1 runs median=0.403033 ms
+Saved /home/pp26s108/pp-fp-runs/1dc0534/results/20261215_142123_all_iWIcnX/smoke.csv
