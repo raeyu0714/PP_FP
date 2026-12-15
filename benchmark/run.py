@@ -24,7 +24,9 @@ SMOKE = {"zero": (7, 5, 9, 0), "left": (7, 5, 9, 1), "right": (7, 5, 9, 2),
          "odd": (31, 13, 17, 7), "even": (35, 18, 19, 10)}
 PERF = {"R14": (256, 256, 256, 10), "A01": (1024, 1024, 32, 10),
         "A05": (1024, 32, 1024, 10)}
-ALL = {**SMOKE, **PERF}
+HALO_SHAPES = {"Z128": (256, 256, 128, 10), "Z512": (256, 256, 512, 10)}
+ALL = {**SMOKE, **PERF, **HALO_SHAPES}
+HALO_MODES = ("halo-sync", "halo-overlap")
 DEFAULT = "cpu,gpu,hybrid-fixed,hybrid-adaptive"
 F32 = struct.Struct("<f")
 MASK = (1 << 64) - 1
@@ -56,11 +58,11 @@ def make_input(name, source, planes):
         for field in (0, 1):
             base = F32.pack(1.0 - field) * (nx * ny)
             for z in range(nz):
-                if name in PERF and abs(z - nz // 2) >= max(1, nz // 10):
+                if name not in SMOKE and abs(z - nz // 2) >= max(1, nz // 10):
                     f.write(base)
                     continue
                 buf = bytearray(base)
-                if name in PERF:
+                if name not in SMOKE:
                     for y in range(ny // 2 - ny // 10 + 1, ny // 2 + ny // 10):
                         for x in range(nx // 2 - nx // 10 + 1, nx // 2 + nx // 10):
                             j = y * nx + x
@@ -180,11 +182,13 @@ def main():
                 env.pop("PPFP_CPU_PLANES", None)
                 run(a.exe.resolve(), "reference", dims, src, ref, env, a.timeout)
                 times = {mode: [] for mode in modes}
+                halo_metrics = {mode: [] for mode in modes if mode in HALO_MODES}
                 for trial in range(-a.warmup, a.repeat):
                     start = trial % len(modes)
+                    halo_output = None
                     for mode in modes[start:] + modes[:start]:
                         options = env.copy()
-                        if mode == "hybrid-fixed":
+                        if mode == "hybrid-fixed" or mode in HALO_MODES:
                             options["PPFP_CPU_PLANES"] = str(fixed)
                         try:
                             metrics, wall = run(a.exe.resolve(), mode, dims, src, dst, options, a.timeout)
@@ -192,6 +196,18 @@ def main():
                             if not math.isfinite(ms) or ms < 0 or (steps and ms == 0):
                                 raise ValueError(f"bad time {ms}")
                             ratio = check(name, src, ref, dst, fixed)
+                            if mode in HALO_MODES:
+                                expected = (16*nx*ny*steps, fixed*steps, (nz-2-fixed)*steps)
+                                keys = ("HALO_BYTES", "CPU_PLANE_UPDATES", "GPU_PLANE_UPDATES")
+                                if tuple(int(metrics[key]) for key in keys) != expected:
+                                    raise ValueError("wrong halo bytes or work coverage")
+                                if steps and int(metrics["CPU_PLANES_LAST"]) != fixed:
+                                    raise ValueError("resident halo cut changed")
+                                if name in SMOKE:
+                                    current = dst.read_bytes()
+                                    if halo_output is not None and current != halo_output:
+                                        raise ValueError("sync and overlap produced different FP32 results")
+                                    halo_output = current
                         except Exception as exc:
                             csvout.writerow([name,*dims,mode,trial,"","","","","FAIL",json.dumps(str(exc))])
                             report.flush()
@@ -201,8 +217,19 @@ def main():
                             csvout.writerow([name,*dims,mode,trial,ms,wall,rate,ratio,"AC",json.dumps(metrics)])
                             report.flush()
                             times[mode].append(ms)
+                            if mode in HALO_MODES:
+                                halo_metrics[mode].append(metrics)
                 for mode, samples in times.items():
                     print(f"{name} {mode}: AC {len(samples)} runs median={statistics.median(samples):.6f} ms", flush=True)
+                for mode, samples in halo_metrics.items():
+                    keys = ("HALO_COPY_MS", "HALO_WAIT_MS", "GPU_HALO_GAP_MS", "GPU_INTERIOR_MS",
+                            "CPU_INTERIOR_MS", "HALO_BYTES")
+                    summary = " ".join(f"{key}={statistics.median(float(s[key]) for s in samples):.6g}"
+                                       for key in keys)
+                    print(f"{name} {mode} {summary}", flush=True)
+                if all(mode in times for mode in HALO_MODES):
+                    sync, overlap = (statistics.median(times[mode]) for mode in HALO_MODES)
+                    print(f"{name} sync/overlap speedup={sync/overlap:.4f}x", flush=True)
     print(f"Saved {a.csv}")
 
 

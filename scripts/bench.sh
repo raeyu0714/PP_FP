@@ -7,7 +7,7 @@ root=$(cd -- "$(dirname -- "$script")/.." && pwd -P)
 cd -- "$root"
 
 usage() {
-  echo "Usage: bash scripts/bench.sh [all|cpu|gpu|hybrid-fixed|hybrid-adaptive] [smoke|R14|A01|A05|perf]..." >&2
+  echo "Usage: bash scripts/bench.sh [all|cpu|gpu|hybrid-fixed|hybrid-adaptive|halo|halo-sync|halo-overlap] [smoke|R14|A01|A05|Z128|Z512|perf]..." >&2
   exit 2
 }
 
@@ -22,7 +22,8 @@ mode=${1:-all}
 (( $# == 0 )) || shift
 case "$mode" in
   all) modes=cpu,gpu,hybrid-fixed,hybrid-adaptive ;;
-  cpu|gpu|hybrid-fixed|hybrid-adaptive) modes=$mode ;;
+  halo) modes=gpu,halo-sync,halo-overlap ;;
+  cpu|gpu|hybrid-fixed|hybrid-adaptive|halo-sync|halo-overlap) modes=$mode ;;
   *) usage ;;
 esac
 (( $# )) || set -- R14
@@ -33,7 +34,7 @@ if [[ $1 == smoke || $1 == perf ]]; then
   suite=$1
 else
   for entry in "$@"; do
-    case "$entry" in R14|A01|A05) cases+=(--case "$entry");; *) usage;; esac
+    case "$entry" in R14|A01|A05|Z128|Z512) cases+=(--case "$entry");; *) usage;; esac
   done
 fi
 

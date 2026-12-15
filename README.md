@@ -53,3 +53,34 @@ Direct CLI:
 ```text
 ppfp cpu|gpu|hybrid-fixed|hybrid-adaptive|reference NX NY NZ STEPS input.bin output.bin
 ```
+
+## Resident halo overlap experiment on GPU4
+
+```bash
+CPUS=2 bash scripts/bench.sh halo R14                 # same cut, sync vs overlap, resident GPU baseline
+CPUS=2 bash scripts/bench.sh halo Z128 R14 Z512       # fixed 256×256 XY, 10 steps, only Z increases
+```
+
+Use the same CPU allocation throughout, preferably NumPy for validating the depth sweep.
+If the three sizes cannot fit one allocation, run them separately under the same
+configuration. By default the script uses approximately 1/8 of interior Z planes on
+the CPU for each shape; override with `PPFP_CPU_PLANES=N` for a literal fixed cut.
+For each case both halo modes use the same cut, kernels, messages and FP64 reference.
+The old staged comparison is still available via `bash scripts/bench.sh all R14`.
+
+- **halo-sync:** both sides retain their own slab. Complete the halo exchange,
+  then launch GPU work and compute the CPU slab.
+- **halo-overlap:** launch halo copies on a copy stream and the independent GPU
+  interior on a compute stream. Compute the independent CPU interior before
+  waiting for the incoming halo. Only the seam work waits for incoming data.
+  Both versions launch the same interior and seam kernels and update the same cells.
+- Expected traffic is exactly `16 * NX * NY` bytes per step (one plane per
+  direction, two FP32 fields). R14, Z128 and Z512 all exchange 1 MiB per step.
+  One-time device initialization and final gather are excluded from solver time,
+  like the GPU-only resident mode; process wall time includes those operations.
+- Start with median **solver TIME_MS** and sync/overlap speedup. Check
+  `HALO_BYTES`, `HALO_COPY_MS`, host `HALO_WAIT_MS`, GPU
+  `GPU_HALO_GAP_MS` (the observed gap between interior and seam, not a pure
+  hardware wait counter), and interior times. The aggregate components overlap;
+  do not sum them as wall time. Check the GPU-resident baseline separately:
+  hiding communication does not by itself establish a faster solver.

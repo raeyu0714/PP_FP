@@ -70,9 +70,9 @@ template<class T> static void save(const char* name,const std::vector<T>& data) 
 }
 int main(int argc,char** argv) try {
     using namespace pp;
-    if(argc!=8) throw std::runtime_error("usage: ppfp cpu|gpu|hybrid-fixed|hybrid-adaptive|reference NX NY NZ STEPS INPUT OUTPUT");
+    if(argc!=8) throw std::runtime_error("usage: ppfp cpu|gpu|hybrid-fixed|hybrid-adaptive|halo-sync|halo-overlap|reference NX NY NZ STEPS INPUT OUTPUT");
     const std::string mode=argv[1];
-    if(mode!="cpu"&&mode!="reference"&&mode!="gpu"&&mode!="hybrid-fixed"&&mode!="hybrid-adaptive")
+    if(mode!="cpu"&&mode!="reference"&&mode!="gpu"&&mode!="hybrid-fixed"&&mode!="hybrid-adaptive"&&mode!="halo-sync"&&mode!="halo-overlap")
         throw std::runtime_error("unknown mode");
     const Shape s{integer(argv[2],3),integer(argv[3],3),integer(argv[4],3),integer(argv[5],0)};
     const auto limit=std::size_t(std::numeric_limits<std::streamsize>::max())/(2*sizeof(double));
@@ -99,7 +99,7 @@ int main(int argc,char** argv) try {
             r.cpu_plane_updates=static_cast<long long>(s.nz-2)*s.steps;
         } else {
             int fixed=0;
-            if(mode=="hybrid-fixed")
+            if(mode=="hybrid-fixed"||mode=="halo-sync"||mode=="halo-overlap")
                 if(const char* e=std::getenv("PPFP_CPU_PLANES")) fixed=integer(e,1);
             r=solve_cuda(s,mode,state,fixed);
         }
@@ -110,6 +110,9 @@ int main(int argc,char** argv) try {
              <<"CPU_MS="<<r.cpu<<"\nPACK_MS="<<r.pack<<"\nH2D_MS="<<r.h2d
              <<"\nKERNEL_MS="<<r.kernel<<"\nD2H_MS="<<r.d2h<<"\nWAIT_MS="<<r.wait
              <<"\nCOMMIT_MS="<<r.commit<<"\nSELECT_MS="<<r.select
+             <<"\nHALO_COPY_MS="<<r.halo_copy<<"\nHALO_WAIT_MS="<<r.halo_wait<<"\nHALO_BYTES="<<r.halo_bytes
+             <<"\nGPU_HALO_GAP_MS="<<r.gpu_halo_gap<<"\nGPU_INTERIOR_MS="<<r.gpu_interior<<"\nGPU_EDGE_MS="<<r.gpu_edge
+             <<"\nCPU_INTERIOR_MS="<<r.cpu_interior<<"\nCPU_EDGE_MS="<<r.cpu_edge
              <<"\nCPU_PLANES_FIRST="<<r.first<<"\nCPU_PLANES_LAST="<<r.last<<"\nCUT_CHANGES="<<r.changes
              <<"\nCPU_PLANE_UPDATES="<<r.cpu_plane_updates<<"\nGPU_PLANE_UPDATES="<<r.gpu_plane_updates<<'\n';
     return 0;

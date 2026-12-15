@@ -14,6 +14,8 @@ inline std::size_t volume(Shape s) { return plane(s)*s.nz; }
 void cpu_step(Shape s, const float* in, float* out, int lo, int hi);
 struct Result {
     double ms=0, pack=0, h2d=0, kernel=0, d2h=0, cpu=0, wait=0, commit=0, select=0;
+    double halo_copy=0, halo_wait=0, gpu_halo_gap=0, cpu_interior=0, cpu_edge=0, gpu_interior=0, gpu_edge=0;
+    unsigned long long halo_bytes=0;
     int first=0,last=0,changes=0;
     long long cpu_plane_updates=0,gpu_plane_updates=0;
 };

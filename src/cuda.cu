@@ -41,13 +41,13 @@ double elapsed(const Event& a,const Event& b) {
 }
 // The interior Z range is implicit: local plane zero and the last local plane are read-only halos.
 // The XY faces in core planes are copied verbatim so D2H may safely copy whole planes.
-__global__ void update_cuda(const float* in,float* out,int nx,int ny,int nz,std::size_t p,std::size_t n) {
+__global__ void update_cuda(const float* in,float* out,int nx,int ny,int lo,int hi,std::size_t p,std::size_t n) {
     const auto xi=static_cast<unsigned long long>(blockIdx.x)*blockDim.x+threadIdx.x;
     const auto yi=static_cast<unsigned long long>(blockIdx.y)*blockDim.y+threadIdx.y;
     if(xi>=static_cast<unsigned>(nx)||yi>=static_cast<unsigned>(ny))return;
     const auto x=static_cast<std::size_t>(xi),y=static_cast<std::size_t>(yi);
     const float* u=in; const float* v=in+n;
-    for(unsigned long long z=static_cast<unsigned long long>(blockIdx.z)+1;z<static_cast<unsigned>(nz-1);z+=gridDim.z) {
+    for(unsigned long long z=static_cast<unsigned long long>(blockIdx.z)+lo;z<static_cast<unsigned>(hi);z+=gridDim.z) {
         const std::size_t i=static_cast<std::size_t>(z)*p+y*nx+x;
         const float a=u[i],b=v[i];
         if(x==0||x==static_cast<unsigned>(nx-1)||y==0||y==static_cast<unsigned>(ny-1)) {
@@ -60,13 +60,17 @@ __global__ void update_cuda(const float* in,float* out,int nx,int ny,int nz,std:
         out[i+n]=b+(.08f*lv+(q-(.035f+.062f)*b));
     }
 }
-void launch(const float* in,float* out,Shape s,const Stream& stream) {
+void launch_range(const float* in,float* out,Shape s,const Stream& stream,int lo,int hi) {
+    if(lo>=hi)return;
     const auto yblocks=(static_cast<unsigned>(s.ny)+3)/4;
     if(yblocks>65535)throw std::runtime_error("NY exceeds CUDA grid limit for this kernel");
     const dim3 blocks((static_cast<unsigned>(s.nx)+31)/32,yblocks,
-                      std::min(static_cast<unsigned>(s.nz-2),65535u));
-    update_cuda<<<blocks,dim3(32,4),0,stream.s>>>(in,out,s.nx,s.ny,s.nz,plane(s),volume(s));
+                      std::min(static_cast<unsigned>(hi-lo),65535u));
+    update_cuda<<<blocks,dim3(32,4),0,stream.s>>>(in,out,s.nx,s.ny,lo,hi,plane(s),volume(s));
     CUDA(cudaGetLastError());
+}
+void launch(const float* in,float* out,Shape s,const Stream& stream) {
+    launch_range(in,out,s,stream,1,s.nz-1);
 }
 Result resident(Shape s,std::vector<float>& state) {
     const std::size_t count=state.size(),bytes=count*sizeof(float);
@@ -88,6 +92,90 @@ Result resident(Shape s,std::vector<float>& state) {
     CUDA(cudaMemcpy(state.data(),in,bytes,cudaMemcpyDeviceToHost));
     return r;
 }
+Result resident_halo(Shape s,std::vector<float>& state,int k,bool overlap) {
+    const std::size_t p=plane(s),n=volume(s),b=p*sizeof(float);
+    const Shape local{s.nx,s.ny,s.nz-k,1};
+    const std::size_t m=volume(local);
+    Device a(2*m),d(2*m);
+    Pinned send(2*p),recv(2*p);
+    Event c0,c1,g0,g1,g2,g3;
+    Stream copy,compute;
+    auto next=state;
+    auto* in=a.p; auto* out=d.p;
+    // Pack directly into persistent device buffers once. Local z=0 maps to global z=k (CPU halo).
+    CUDA(cudaMemcpy(in,state.data()+p*k,m*sizeof(float),cudaMemcpyHostToDevice));
+    CUDA(cudaMemcpy(in+m,state.data()+n+p*k,m*sizeof(float),cudaMemcpyHostToDevice));
+    CUDA(cudaMemcpy(out,in,2*m*sizeof(float),cudaMemcpyDeviceToDevice));
+    CUDA(cudaDeviceSynchronize());
+    Result r;
+    r.first=r.last=k;
+    const auto begin=Clock::now();
+    for(int step=0;step<s.steps;++step) {
+        auto tick=Clock::now();
+        std::memcpy(send.p,state.data()+p*k,b);
+        std::memcpy(send.p+p,state.data()+n+p*k,b);
+        r.pack+=since(tick);
+        c0.record(copy);
+        CUDA(cudaMemcpyAsync(in,send.p,b,cudaMemcpyHostToDevice,copy.s));
+        CUDA(cudaMemcpyAsync(in+m,send.p+p,b,cudaMemcpyHostToDevice,copy.s));
+        CUDA(cudaMemcpyAsync(recv.p,in+p,b,cudaMemcpyDeviceToHost,copy.s));
+        CUDA(cudaMemcpyAsync(recv.p+p,in+m+p,b,cudaMemcpyDeviceToHost,copy.s));
+        c1.record(copy);
+
+        auto gpu_inside=[&] {
+            g0.record(compute);
+            launch_range(in,out,local,compute,2,local.nz-1);
+            g1.record(compute);
+        };
+        auto cpu_inside=[&] {
+            if(k>1) {
+                const auto t=Clock::now();
+                cpu_step(s,state.data(),next.data(),1,k);
+                r.cpu_interior+=since(t);
+            }
+        };
+        auto receive=[&] {
+            auto t=Clock::now();
+            CUDA(cudaEventSynchronize(c1.e));
+            r.halo_wait+=since(t);
+            t=Clock::now();
+            std::memcpy(state.data()+p*(k+1),recv.p,b);
+            std::memcpy(state.data()+n+p*(k+1),recv.p+p,b);
+            r.commit+=since(t);
+        };
+        if(!overlap)receive();
+        gpu_inside();
+        // In overlap mode only the seam kernel depends on the copy stream.
+        if(overlap) CUDA(cudaStreamWaitEvent(compute.s,c1.e,0));
+        g2.record(compute);
+        launch_range(in,out,local,compute,1,2);
+        g3.record(compute);
+        cpu_inside();
+        if(overlap)receive();
+
+        tick=Clock::now();
+        cpu_step(s,state.data(),next.data(),k,k+1);
+        r.cpu_edge+=since(tick);
+        tick=Clock::now(); CUDA(cudaStreamSynchronize(compute.s));r.wait+=since(tick);
+        r.halo_copy+=elapsed(c0,c1);
+        r.gpu_interior+=elapsed(g0,g1);
+        r.gpu_edge+=elapsed(g2,g3);
+        r.gpu_halo_gap+=elapsed(g1,g2);
+        r.halo_bytes+=4*b;
+        r.cpu_plane_updates+=k;
+        r.gpu_plane_updates+=local.nz-2;
+        state.swap(next);
+        std::swap(in,out);
+    }
+    r.ms=since(begin);
+    r.cpu=r.cpu_interior+r.cpu_edge;
+    r.kernel=r.gpu_interior+r.gpu_edge;
+    // Gather only once. Outer physical Z planes were already initialized on the host.
+    const std::size_t core_bytes=(m-2*p)*sizeof(float);
+    CUDA(cudaMemcpy(state.data()+p*(k+1),in+p,core_bytes,cudaMemcpyDeviceToHost));
+    CUDA(cudaMemcpy(state.data()+n+p*(k+1),in+m+p,core_bytes,cudaMemcpyDeviceToHost));
+    return r;
+}
 }
 Result solve_cuda(Shape s,const std::string& mode,std::vector<float>& state,int fixed) {
     if(s.steps==0) return {};
@@ -96,6 +184,8 @@ Result solve_cuda(Shape s,const std::string& mode,std::vector<float>& state,int 
     if(s.nz<4)throw std::runtime_error("Hybrid requires at least two interior Z planes (NZ >= 4)");
     const bool adaptive=mode=="hybrid-adaptive";
     if(fixed>s.nz-3)throw std::runtime_error("PPFP_CPU_PLANES must leave at least one interior GPU plane");
+    if(mode=="halo-sync"||mode=="halo-overlap")
+        return resident_halo(s,state,fixed?fixed:std::max(1,(s.nz-2)/8),mode=="halo-overlap");
     const std::size_t p=plane(s),n=volume(s);
     const std::size_t max_local=p*(s.nz-(adaptive?1:std::max(1,fixed==0?(s.nz-2)/4:fixed)));
     auto next=state;
