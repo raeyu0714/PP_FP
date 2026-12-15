@@ -1,0 +1,31 @@
+zero gpu: AC 1 runs median=0.000000 ms
+zero halo-sync: AC 1 runs median=0.000000 ms
+zero halo-overlap: AC 1 runs median=0.000000 ms
+zero halo-sync HALO_COPY_MS=0 HALO_WAIT_MS=0 GPU_HALO_GAP_MS=0 GPU_INTERIOR_MS=0 CPU_INTERIOR_MS=0 HALO_BYTES=0
+zero halo-overlap HALO_COPY_MS=0 HALO_WAIT_MS=0 GPU_HALO_GAP_MS=0 GPU_INTERIOR_MS=0 CPU_INTERIOR_MS=0 HALO_BYTES=0
+zero sync/overlap speedup=1.0000x
+left gpu: AC 1 runs median=0.122781 ms
+left halo-sync: AC 1 runs median=0.151351 ms
+left halo-overlap: AC 1 runs median=0.168351 ms
+left halo-sync HALO_COPY_MS=0.012256 HALO_WAIT_MS=0.00508 GPU_HALO_GAP_MS=0.001056 GPU_INTERIOR_MS=0.100736 CPU_INTERIOR_MS=0.0154 HALO_BYTES=560
+left halo-overlap HALO_COPY_MS=0.01232 HALO_WAIT_MS=0.00573 GPU_HALO_GAP_MS=0.004096 GPU_INTERIOR_MS=0.107456 CPU_INTERIOR_MS=0.02253 HALO_BYTES=560
+left sync/overlap speedup=0.8990x
+right gpu: AC 1 runs median=0.098511 ms
+right halo-sync: AC 1 runs median=0.179712 ms
+right halo-overlap: AC 1 runs median=0.176961 ms
+right halo-sync HALO_COPY_MS=0.020864 HALO_WAIT_MS=0.00753 GPU_HALO_GAP_MS=0.00224 GPU_INTERIOR_MS=0.10768 CPU_INTERIOR_MS=0.01538 HALO_BYTES=1120
+right halo-overlap HALO_COPY_MS=0.020192 HALO_WAIT_MS=0.00457 GPU_HALO_GAP_MS=0.00448 GPU_INTERIOR_MS=0.106304 CPU_INTERIOR_MS=0.01675 HALO_BYTES=1120
+right sync/overlap speedup=1.0155x
+odd gpu: AC 1 runs median=0.106631 ms
+odd halo-sync: AC 1 runs median=0.314832 ms
+odd halo-overlap: AC 1 runs median=0.301522 ms
+odd halo-sync HALO_COPY_MS=0.056384 HALO_WAIT_MS=0.02132 GPU_HALO_GAP_MS=0.006912 GPU_INTERIOR_MS=0.128032 CPU_INTERIOR_MS=0.02049 HALO_BYTES=45136
+odd halo-overlap HALO_COPY_MS=0.055392 HALO_WAIT_MS=0.00636 GPU_HALO_GAP_MS=0.011936 GPU_INTERIOR_MS=0.13184 CPU_INTERIOR_MS=0.02027 HALO_BYTES=45136
+odd sync/overlap speedup=1.0441x
+even gpu: AC 1 runs median=0.115151 ms
+even halo-sync: AC 1 runs median=0.392882 ms
+even halo-overlap: AC 1 runs median=0.385583 ms
+even halo-sync HALO_COPY_MS=0.078144 HALO_WAIT_MS=0.02818 GPU_HALO_GAP_MS=0.0112 GPU_INTERIOR_MS=0.13456 CPU_INTERIOR_MS=0.03028 HALO_BYTES=100800
+even halo-overlap HALO_COPY_MS=0.080224 HALO_WAIT_MS=0.00911 GPU_HALO_GAP_MS=0.015808 GPU_INTERIOR_MS=0.157952 CPU_INTERIOR_MS=0.02541 HALO_BYTES=100800
+even sync/overlap speedup=1.0189x
+Saved /home/pp26s108/pp-fp-runs/51c99ef/results/20261215_143757_halo_ukHI5U/smoke.csv
