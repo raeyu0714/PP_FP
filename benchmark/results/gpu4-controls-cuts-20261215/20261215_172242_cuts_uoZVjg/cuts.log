@@ -1,0 +1,11 @@
+R14 gpu: AC 5 runs median=17.505611 ms
+R14 halo-overlap-k1: AC 5 runs median=22.247194 ms
+R14 halo-overlap-k2: AC 5 runs median=25.354345 ms
+R14 halo-overlap-k4: AC 5 runs median=44.199005 ms
+R14 halo-overlap-k1 HALO_COPY_MS=4.75558 HALO_WAIT_MS=2.97872 GPU_HALO_GAP_MS=0.049568 GPU_INTERIOR_MS=17.6053 CPU_INTERIOR_MS=0 HALO_BYTES=1.04858e+08
+R14 halo-overlap-k2 HALO_COPY_MS=4.79763 HALO_WAIT_MS=0.117733 GPU_HALO_GAP_MS=0.045024 GPU_INTERIOR_MS=17.5973 CPU_INTERIOR_MS=9.35758 HALO_BYTES=1.04858e+08
+R14 halo-overlap-k4 HALO_COPY_MS=4.78976 HALO_WAIT_MS=0.12496 GPU_HALO_GAP_MS=0.048928 GPU_INTERIOR_MS=17.4877 CPU_INTERIOR_MS=27.4369 HALO_BYTES=1.04858e+08
+R14 k=1: paired GPU/Hybrid median=0.7843x range=0.7840..0.7934x
+R14 k=2: paired GPU/Hybrid median=0.6904x range=0.6374..0.6981x
+R14 k=4: paired GPU/Hybrid median=0.3961x range=0.3612..0.4167x
+Saved /home/pp26s108/pp-fp-runs/cbce13a/results/20261215_172242_cuts_uoZVjg/cuts.csv

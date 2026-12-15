@@ -1,0 +1,89 @@
+srun: job 422911 queued and waiting for resources
+srun: job 422911 has been allocated resources
+2026-12-15T17:23:16+00:00
+gpu4
+cbce13a86c3c48402c40551555ae36e87765461e
+slurm_job=422911 omp_threads=2 modes=gpu,halo-overlap suite=perf
+nvcc: NVIDIA (R) Cuda compiler driver
+Copyright (c) 2005-2026 NVIDIA Corporation
+Built on Tue_Jun_09_02:43:40_PM_PDT_2026
+Cuda compilation tools, release 13.3, V13.3.73
+Build cuda_13.3.r13.3/compiler.38244171_0
+Tue Dec 15 17:23:16 2026       
++-----------------------------------------------------------------------------------------+
+| NVIDIA-SMI 595.112.07             Driver Version: 595.112.07     CUDA Version: 13.2     |
++-----------------------------------------+------------------------+----------------------+
+| GPU  Name                 Persistence-M | Bus-Id          Disp.A | Volatile Uncorr. ECC |
+| Fan  Temp   Perf          Pwr:Usage/Cap |           Memory-Usage | GPU-Util  Compute M. |
+|                                         |                        |               MIG M. |
+|=========================================+========================+======================|
+|   0  NVIDIA GeForce RTX 5090        On  |   00000000:41:00.0 Off |                  N/A |
+|  0%   45C    P0             74W /  575W |       4MiB /  32607MiB |      0%      Default |
+|                                         |                        |                  N/A |
++-----------------------------------------+------------------------+----------------------+
+
++-----------------------------------------------------------------------------------------+
+| Processes:                                                                              |
+|  GPU   GI   CI              PID   Type   Process name                        GPU Memory |
+|        ID   ID                                                               Usage      |
+|=========================================================================================|
+|  No running processes found                                                             |
++-----------------------------------------------------------------------------------------+
+-- The CXX compiler identification is GNU 15.2.0
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/bin/c++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Found OpenMP_CXX: -fopenmp (found version "4.5")
+-- Found OpenMP: TRUE (found version "4.5")
+-- The CUDA compiler identification is NVIDIA 13.3.73 with host compiler GNU 15.2.0
+-- Detecting CUDA compiler ABI info
+-- Detecting CUDA compiler ABI info - done
+-- Check for working CUDA compiler: /usr/local/cuda-13.3/bin/nvcc - skipped
+-- Detecting CUDA compile features
+-- Detecting CUDA compile features - done
+-- Configuring done (2.9s)
+-- Generating done (0.0s)
+-- Build files have been written to: /home/pp26s108/pp-fp-runs/cbce13a/build-gpu4/422911
+[ 40%] Building CXX object CMakeFiles/ppfp.dir/src/main.cpp.o
+[ 40%] Building CXX object CMakeFiles/test_scheduler.dir/tests/scheduler_test.cpp.o
+[ 60%] Linking CXX executable test_scheduler
+[ 60%] Built target test_scheduler
+[ 80%] Building CUDA object CMakeFiles/ppfp.dir/src/cuda.cu.o
+[100%] Linking CXX executable ppfp
+[100%] Built target ppfp
+Test project /home/pp26s108/pp-fp-runs/cbce13a/build-gpu4/422911
+    Start 1: scheduler
+1/1 Test #1: scheduler ........................   Passed    0.00 sec
+
+100% tests passed, 0 tests failed out of 1
+
+Total Test time (real) =   0.00 sec
+zero gpu: AC 1 runs median=0.000000 ms
+zero halo-overlap: AC 1 runs median=0.000000 ms
+zero halo-overlap HALO_COPY_MS=0 HALO_WAIT_MS=0 GPU_HALO_GAP_MS=0 GPU_INTERIOR_MS=0 CPU_INTERIOR_MS=0 HALO_BYTES=0
+left gpu: AC 1 runs median=0.150881 ms
+left halo-overlap: AC 1 runs median=0.204491 ms
+left halo-overlap HALO_COPY_MS=0.012544 HALO_WAIT_MS=0.00985 GPU_HALO_GAP_MS=0.002976 GPU_INTERIOR_MS=0.150144 CPU_INTERIOR_MS=0.01266 HALO_BYTES=560
+right gpu: AC 1 runs median=0.139241 ms
+right halo-overlap: AC 1 runs median=0.239942 ms
+right halo-overlap HALO_COPY_MS=0.020992 HALO_WAIT_MS=0.00915 GPU_HALO_GAP_MS=0.005152 GPU_INTERIOR_MS=0.157344 CPU_INTERIOR_MS=0.02077 HALO_BYTES=1120
+odd gpu: AC 1 runs median=0.151751 ms
+odd halo-overlap: AC 1 runs median=0.360243 ms
+odd halo-overlap HALO_COPY_MS=0.056704 HALO_WAIT_MS=0.00538 GPU_HALO_GAP_MS=0.010528 GPU_INTERIOR_MS=0.185056 CPU_INTERIOR_MS=0.03069 HALO_BYTES=45136
+even gpu: AC 1 runs median=0.166061 ms
+even halo-overlap: AC 1 runs median=0.416323 ms
+even halo-overlap HALO_COPY_MS=0.07728 HALO_WAIT_MS=0.00659 GPU_HALO_GAP_MS=0.015424 GPU_INTERIOR_MS=0.200032 CPU_INTERIOR_MS=0.02464 HALO_BYTES=100800
+Saved /home/pp26s108/pp-fp-runs/cbce13a/results/20261215_172315_cuts_eV5Lu1/smoke.csv
+A01 gpu: AC 5 runs median=34.462748 ms
+A01 halo-overlap-k1: AC 5 runs median=562.646153 ms
+A01 halo-overlap-k2: AC 5 runs median=941.654876 ms
+A01 halo-overlap-k4: AC 5 runs median=1692.288079 ms
+A01 halo-overlap-k1 HALO_COPY_MS=63.5409 HALO_WAIT_MS=58.5144 GPU_HALO_GAP_MS=27.4099 GPU_INTERIOR_MS=33.2938 CPU_INTERIOR_MS=0 HALO_BYTES=1.67772e+09
+A01 halo-overlap-k2 HALO_COPY_MS=70.9118 HALO_WAIT_MS=0.481573 GPU_HALO_GAP_MS=34.5061 GPU_INTERIOR_MS=32.7812 CPU_INTERIOR_MS=382.838 HALO_BYTES=1.67772e+09
+A01 halo-overlap-k4 HALO_COPY_MS=73.0796 HALO_WAIT_MS=0.848356 GPU_HALO_GAP_MS=37.6895 GPU_INTERIOR_MS=30.879 CPU_INTERIOR_MS=1109.92 HALO_BYTES=1.67772e+09
+A01 k=1: paired GPU/Hybrid median=0.0613x range=0.0559..0.0629x
+A01 k=2: paired GPU/Hybrid median=0.0366x range=0.0364..0.0374x
+A01 k=4: paired GPU/Hybrid median=0.0204x range=0.0196..0.0210x
+Saved /home/pp26s108/pp-fp-runs/cbce13a/results/20261215_172315_cuts_eV5Lu1/cuts.csv

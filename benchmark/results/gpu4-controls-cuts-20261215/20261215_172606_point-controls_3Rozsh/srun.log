@@ -1,0 +1,114 @@
+srun: job 422914 queued and waiting for resources
+srun: job 422914 has been allocated resources
+2026-12-15T17:26:07+00:00
+gpu4
+cbce13a86c3c48402c40551555ae36e87765461e
+slurm_job=422914 omp_threads=2 modes=gpu,gpu-point-batched,gpu-point-matched,hybrid-point suite=perf
+nvcc: NVIDIA (R) Cuda compiler driver
+Copyright (c) 2005-2026 NVIDIA Corporation
+Built on Tue_Jun_09_02:43:40_PM_PDT_2026
+Cuda compilation tools, release 13.3, V13.3.73
+Build cuda_13.3.r13.3/compiler.38244171_0
+Tue Dec 15 17:26:07 2026       
++-----------------------------------------------------------------------------------------+
+| NVIDIA-SMI 595.112.07             Driver Version: 595.112.07     CUDA Version: 13.2     |
++-----------------------------------------+------------------------+----------------------+
+| GPU  Name                 Persistence-M | Bus-Id          Disp.A | Volatile Uncorr. ECC |
+| Fan  Temp   Perf          Pwr:Usage/Cap |           Memory-Usage | GPU-Util  Compute M. |
+|                                         |                        |               MIG M. |
+|=========================================+========================+======================|
+|   0  NVIDIA GeForce RTX 5090        On  |   00000000:41:00.0 Off |                  N/A |
+|  0%   45C    P0             74W /  575W |       4MiB /  32607MiB |      0%      Default |
+|                                         |                        |                  N/A |
++-----------------------------------------+------------------------+----------------------+
+
++-----------------------------------------------------------------------------------------+
+| Processes:                                                                              |
+|  GPU   GI   CI              PID   Type   Process name                        GPU Memory |
+|        ID   ID                                                               Usage      |
+|=========================================================================================|
+|  No running processes found                                                             |
++-----------------------------------------------------------------------------------------+
+-- The CXX compiler identification is GNU 15.2.0
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/bin/c++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Found OpenMP_CXX: -fopenmp (found version "4.5")
+-- Found OpenMP: TRUE (found version "4.5")
+-- The CUDA compiler identification is NVIDIA 13.3.73 with host compiler GNU 15.2.0
+-- Detecting CUDA compiler ABI info
+-- Detecting CUDA compiler ABI info - done
+-- Check for working CUDA compiler: /usr/local/cuda-13.3/bin/nvcc - skipped
+-- Detecting CUDA compile features
+-- Detecting CUDA compile features - done
+-- Configuring done (2.9s)
+-- Generating done (0.0s)
+-- Build files have been written to: /home/pp26s108/pp-fp-runs/cbce13a/build-gpu4/422914
+[ 40%] Building CXX object CMakeFiles/ppfp.dir/src/main.cpp.o
+[ 40%] Building CXX object CMakeFiles/test_scheduler.dir/tests/scheduler_test.cpp.o
+[ 60%] Linking CXX executable test_scheduler
+[ 60%] Built target test_scheduler
+[ 80%] Building CUDA object CMakeFiles/ppfp.dir/src/cuda.cu.o
+[100%] Linking CXX executable ppfp
+[100%] Built target ppfp
+Test project /home/pp26s108/pp-fp-runs/cbce13a/build-gpu4/422914
+    Start 1: scheduler
+1/1 Test #1: scheduler ........................   Passed    0.00 sec
+
+100% tests passed, 0 tests failed out of 1
+
+Total Test time (real) =   0.00 sec
+zero gpu: AC 1 runs median=0.000000 ms
+zero gpu-point-batched: AC 1 runs median=0.000000 ms
+zero gpu-point-matched: AC 1 runs median=0.000000 ms
+zero hybrid-point: AC 1 runs median=0.000000 ms
+left gpu: AC 1 runs median=0.134291 ms
+left gpu-point-batched: AC 1 runs median=0.135801 ms
+left gpu-point-matched: AC 1 runs median=0.146301 ms
+left hybrid-point: AC 1 runs median=0.144741 ms
+right gpu: AC 1 runs median=0.134781 ms
+right gpu-point-batched: AC 1 runs median=0.137371 ms
+right gpu-point-matched: AC 1 runs median=0.137501 ms
+right hybrid-point: AC 1 runs median=0.178821 ms
+odd gpu: AC 1 runs median=0.154191 ms
+odd gpu-point-batched: AC 1 runs median=0.149361 ms
+odd gpu-point-matched: AC 1 runs median=0.178521 ms
+odd hybrid-point: AC 1 runs median=0.247991 ms
+even gpu: AC 1 runs median=0.168241 ms
+even gpu-point-batched: AC 1 runs median=0.158741 ms
+even gpu-point-matched: AC 1 runs median=0.197791 ms
+even hybrid-point: AC 1 runs median=0.283022 ms
+Saved /home/pp26s108/pp-fp-runs/cbce13a/results/20261215_172606_point-controls_3Rozsh/smoke.csv
+P512 gpu: AC 1 runs median=14.286289 ms
+P512 gpu-point-batched: AC 1 runs median=14.243078 ms
+P512 gpu-point-matched: AC 1 runs median=14.327399 ms
+P512 hybrid-point: AC 1 runs median=14.386239 ms
+Saved /home/pp26s108/pp-fp-runs/cbce13a/results/20261215_172606_point-controls_3Rozsh/point-check.csv
+P512: target GPU 6s, calibrated 4262 steps per mode
+P512 pair 1/5 gpu: 5.999328s FP32 err/limit=0
+P512 pair 1/5 gpu-point-batched: 5.971374s FP32 err/limit=0
+P512 pair 1/5 hybrid-point: 6.067437s FP32 err/limit=5.86e-06
+P512 pair 1/5 gpu-point-matched: 6.030455s FP32 err/limit=0
+P512 pair 2/5 gpu-point-batched: 5.970627s FP32 err/limit=0
+P512 pair 2/5 gpu-point-matched: 6.029738s FP32 err/limit=0
+P512 pair 2/5 gpu: 5.990309s FP32 err/limit=0
+P512 pair 2/5 hybrid-point: 6.065855s FP32 err/limit=5.86e-06
+P512 pair 3/5 gpu-point-matched: 6.026343s FP32 err/limit=0
+P512 pair 3/5 hybrid-point: 6.067145s FP32 err/limit=5.86e-06
+P512 pair 3/5 gpu-point-batched: 5.970947s FP32 err/limit=0
+P512 pair 3/5 gpu: 5.997877s FP32 err/limit=0
+P512 pair 4/5 hybrid-point: 6.061184s FP32 err/limit=5.86e-06
+P512 pair 4/5 gpu: 5.998079s FP32 err/limit=0
+P512 pair 4/5 gpu-point-matched: 6.024132s FP32 err/limit=0
+P512 pair 4/5 gpu-point-batched: 5.971630s FP32 err/limit=0
+P512 pair 5/5 gpu: 5.994981s FP32 err/limit=0
+P512 pair 5/5 gpu-point-batched: 5.971457s FP32 err/limit=0
+P512 pair 5/5 hybrid-point: 6.068414s FP32 err/limit=5.86e-06
+P512 pair 5/5 gpu-point-matched: 6.030681s FP32 err/limit=0
+P512 paired gpu/gpu-point-batched: median=1.004429x range=1.003296..1.004681x; median first minus second=26.4490 ms
+P512 paired gpu-point-batched/gpu-point-matched: median=0.990203x range=0.990180..0.991285x; median first minus second=-59.0810 ms
+P512 paired gpu-point-matched/hybrid-point: median=0.993887x range=0.993275..0.994046x; median first minus second=-37.0529 ms
+P512 paired gpu/hybrid-point: median=0.988583x range=0.987546..0.989589x; median first minus second=-69.2679 ms
+Saved /home/pp26s108/pp-fp-runs/cbce13a/results/20261215_172606_point-controls_3Rozsh/point-long.csv (long numerical check is FP32 GPU-to-GPU/Hybrid, not FP64)

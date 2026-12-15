@@ -1,0 +1,21 @@
+zero gpu: AC 1 runs median=0.000000 ms
+zero gpu-point-batched: AC 1 runs median=0.000000 ms
+zero gpu-point-matched: AC 1 runs median=0.000000 ms
+zero hybrid-point: AC 1 runs median=0.000000 ms
+left gpu: AC 1 runs median=0.134291 ms
+left gpu-point-batched: AC 1 runs median=0.135801 ms
+left gpu-point-matched: AC 1 runs median=0.146301 ms
+left hybrid-point: AC 1 runs median=0.144741 ms
+right gpu: AC 1 runs median=0.134781 ms
+right gpu-point-batched: AC 1 runs median=0.137371 ms
+right gpu-point-matched: AC 1 runs median=0.137501 ms
+right hybrid-point: AC 1 runs median=0.178821 ms
+odd gpu: AC 1 runs median=0.154191 ms
+odd gpu-point-batched: AC 1 runs median=0.149361 ms
+odd gpu-point-matched: AC 1 runs median=0.178521 ms
+odd hybrid-point: AC 1 runs median=0.247991 ms
+even gpu: AC 1 runs median=0.168241 ms
+even gpu-point-batched: AC 1 runs median=0.158741 ms
+even gpu-point-matched: AC 1 runs median=0.197791 ms
+even hybrid-point: AC 1 runs median=0.283022 ms
+Saved /home/pp26s108/pp-fp-runs/cbce13a/results/20261215_172606_point-controls_3Rozsh/smoke.csv

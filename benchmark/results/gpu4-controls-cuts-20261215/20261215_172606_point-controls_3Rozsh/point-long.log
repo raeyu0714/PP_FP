@@ -1,0 +1,26 @@
+P512: target GPU 6s, calibrated 4262 steps per mode
+P512 pair 1/5 gpu: 5.999328s FP32 err/limit=0
+P512 pair 1/5 gpu-point-batched: 5.971374s FP32 err/limit=0
+P512 pair 1/5 hybrid-point: 6.067437s FP32 err/limit=5.86e-06
+P512 pair 1/5 gpu-point-matched: 6.030455s FP32 err/limit=0
+P512 pair 2/5 gpu-point-batched: 5.970627s FP32 err/limit=0
+P512 pair 2/5 gpu-point-matched: 6.029738s FP32 err/limit=0
+P512 pair 2/5 gpu: 5.990309s FP32 err/limit=0
+P512 pair 2/5 hybrid-point: 6.065855s FP32 err/limit=5.86e-06
+P512 pair 3/5 gpu-point-matched: 6.026343s FP32 err/limit=0
+P512 pair 3/5 hybrid-point: 6.067145s FP32 err/limit=5.86e-06
+P512 pair 3/5 gpu-point-batched: 5.970947s FP32 err/limit=0
+P512 pair 3/5 gpu: 5.997877s FP32 err/limit=0
+P512 pair 4/5 hybrid-point: 6.061184s FP32 err/limit=5.86e-06
+P512 pair 4/5 gpu: 5.998079s FP32 err/limit=0
+P512 pair 4/5 gpu-point-matched: 6.024132s FP32 err/limit=0
+P512 pair 4/5 gpu-point-batched: 5.971630s FP32 err/limit=0
+P512 pair 5/5 gpu: 5.994981s FP32 err/limit=0
+P512 pair 5/5 gpu-point-batched: 5.971457s FP32 err/limit=0
+P512 pair 5/5 hybrid-point: 6.068414s FP32 err/limit=5.86e-06
+P512 pair 5/5 gpu-point-matched: 6.030681s FP32 err/limit=0
+P512 paired gpu/gpu-point-batched: median=1.004429x range=1.003296..1.004681x; median first minus second=26.4490 ms
+P512 paired gpu-point-batched/gpu-point-matched: median=0.990203x range=0.990180..0.991285x; median first minus second=-59.0810 ms
+P512 paired gpu-point-matched/hybrid-point: median=0.993887x range=0.993275..0.994046x; median first minus second=-37.0529 ms
+P512 paired gpu/hybrid-point: median=0.988583x range=0.987546..0.989589x; median first minus second=-69.2679 ms
+Saved /home/pp26s108/pp-fp-runs/cbce13a/results/20261215_172606_point-controls_3Rozsh/point-long.csv (long numerical check is FP32 GPU-to-GPU/Hybrid, not FP64)

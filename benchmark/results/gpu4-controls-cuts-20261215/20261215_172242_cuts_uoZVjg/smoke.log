@@ -1,0 +1,16 @@
+zero gpu: AC 1 runs median=0.000000 ms
+zero halo-overlap: AC 1 runs median=0.000000 ms
+zero halo-overlap HALO_COPY_MS=0 HALO_WAIT_MS=0 GPU_HALO_GAP_MS=0 GPU_INTERIOR_MS=0 CPU_INTERIOR_MS=0 HALO_BYTES=0
+left gpu: AC 1 runs median=0.131261 ms
+left halo-overlap: AC 1 runs median=0.212591 ms
+left halo-overlap HALO_COPY_MS=0.012064 HALO_WAIT_MS=0.00921 GPU_HALO_GAP_MS=0.002848 GPU_INTERIOR_MS=0.159648 CPU_INTERIOR_MS=0.01186 HALO_BYTES=560
+right gpu: AC 1 runs median=0.139941 ms
+right halo-overlap: AC 1 runs median=0.224702 ms
+right halo-overlap HALO_COPY_MS=0.020832 HALO_WAIT_MS=0.01081 GPU_HALO_GAP_MS=0.00512 GPU_INTERIOR_MS=0.151744 CPU_INTERIOR_MS=0.0114 HALO_BYTES=1120
+odd gpu: AC 1 runs median=0.155411 ms
+odd halo-overlap: AC 1 runs median=0.372332 ms
+odd halo-overlap HALO_COPY_MS=0.057888 HALO_WAIT_MS=0.01185 GPU_HALO_GAP_MS=0.011616 GPU_INTERIOR_MS=0.188288 CPU_INTERIOR_MS=0.03111 HALO_BYTES=45136
+even gpu: AC 1 runs median=0.161181 ms
+even halo-overlap: AC 1 runs median=0.463874 ms
+even halo-overlap HALO_COPY_MS=0.082144 HALO_WAIT_MS=0.0137 GPU_HALO_GAP_MS=0.016256 GPU_INTERIOR_MS=0.222656 CPU_INTERIOR_MS=0.03688 HALO_BYTES=100800
+Saved /home/pp26s108/pp-fp-runs/cbce13a/results/20261215_172242_cuts_uoZVjg/smoke.csv
