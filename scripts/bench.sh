@@ -7,7 +7,7 @@ root=$(cd -- "$(dirname -- "$script")/.." && pwd -P)
 cd -- "$root"
 
 usage() {
-  echo "Usage: bash scripts/bench.sh [all|cpu|gpu|hybrid-fixed|hybrid-adaptive|halo|halo-sync|halo-overlap] [smoke|R14|A01|A05|Z128|Z512|perf]..." >&2
+  echo "Usage: bash scripts/bench.sh [all|cpu|gpu|hybrid-fixed|hybrid-adaptive|halo|halo-sync|halo-overlap|point] [smoke|R14|A01|A05|Z128|Z512|P512|perf]..." >&2
   exit 2
 }
 
@@ -23,10 +23,13 @@ mode=${1:-all}
 case "$mode" in
   all) modes=cpu,gpu,hybrid-fixed,hybrid-adaptive ;;
   halo) modes=gpu,halo-sync,halo-overlap ;;
+  point) modes=gpu,hybrid-point ;;
   cpu|gpu|hybrid-fixed|hybrid-adaptive|halo-sync|halo-overlap) modes=$mode ;;
   *) usage ;;
 esac
-(( $# )) || set -- R14
+if (( ! $# )); then
+  if [[ $mode == point ]]; then set -- P512; else set -- R14; fi
+fi
 suite=perf
 cases=()
 if [[ $1 == smoke || $1 == perf ]]; then
@@ -34,7 +37,7 @@ if [[ $1 == smoke || $1 == perf ]]; then
   suite=$1
 else
   for entry in "$@"; do
-    case "$entry" in R14|A01|A05|Z128|Z512) cases+=(--case "$entry");; *) usage;; esac
+    case "$entry" in R14|A01|A05|Z128|Z512|P512) cases+=(--case "$entry");; *) usage;; esac
   done
 fi
 
@@ -105,7 +108,14 @@ build="$root/build-gpu4/$SLURM_JOB_ID"
 python3 benchmark/run.py --exe "$build/ppfp" --suite smoke --modes "$modes" \
   --repeat 1 --warmup 0 --timeout "${CASE_TIMEOUT:-90}" --csv "$out/smoke.csv" \
   2>&1 | tee "$out/smoke.log"
-if [[ $suite == perf ]]; then
+if [[ $suite == perf && $mode == point ]]; then
+  # A separately validated short run avoids trying to compute a 100-second GPU run in FP64 on CPU.
+  python3 benchmark/run.py --exe "$build/ppfp" --case R14 --modes "$modes" --repeat 1 --warmup 0 \
+    --timeout "${CASE_TIMEOUT:-90}" --csv "$out/point-check.csv" 2>&1 | tee "$out/point-check.log"
+  python3 benchmark/point_long.py --exe "$build/ppfp" "${cases[@]}" \
+    --target-seconds "${POINT_SECONDS:-12}" --pairs "${TRIALS:-3}" --timeout "${POINT_TIMEOUT:-180}" \
+    --csv "$out/point-long.csv" 2>&1 | tee "$out/point-long.log"
+elif [[ $suite == perf ]]; then
   python3 benchmark/run.py --exe "$build/ppfp" --suite perf "${cases[@]}" --modes "$modes" \
     --repeat "${TRIALS:-5}" --warmup "${WARMUP:-1}" --timeout "${CASE_TIMEOUT:-90}" \
     --csv "$out/bench.csv" 2>&1 | tee "$out/bench.log"

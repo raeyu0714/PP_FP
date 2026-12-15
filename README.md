@@ -84,3 +84,26 @@ The old staged comparison is still available via `bash scripts/bench.sh all R14`
   hardware wait counter), and interior times. The aggregate components overlap;
   do not sum them as wall time. Check the GPU-resident baseline separately:
   hiding communication does not by itself establish a faster solver.
+
+## Single CPU point: longer paired test
+
+```bash
+CPUS=2 bash scripts/bench.sh point P512
+CPUS=2 POINT_SECONDS=30 TRIALS=3 WALLTIME=00:10:00 bash scripts/bench.sh point P512
+```
+
+The CPU advances exactly the center lattice point (both U and V) each step; the
+GPU skips it and advances everything else. The CUDA grid geometry does not
+shrink. The CPU update can run during the GPU step; the next timestep must still
+receive the new point plus its GPU-computed neighbors. Small independent GPU and
+CPU updates use the same initial state and step contract as the original solver.
+
+First runs smoke and an independent 10-step FP64 check on R14. For the long run,
+a GPU calibration sets the *same* number of steps for both modes; the default
+target is approximately 12 seconds of GPU time per trial. Run order alternates
+within pairs. The log reports the median and range of paired speed ratios;
+`point-long.csv` preserves individual timings. Long rows check output size and
+work counts, but are labeled TIMED_ONLY, not FP64-verified. Increase walltime
+if increasing the target or the number of pairs. Increasing steps improves
+timing resolution but does not reduce the exchange frequency; compare R14 and
+P512 at the same target to change work per timestep.

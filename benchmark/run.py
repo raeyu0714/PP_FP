@@ -24,7 +24,7 @@ SMOKE = {"zero": (7, 5, 9, 0), "left": (7, 5, 9, 1), "right": (7, 5, 9, 2),
          "odd": (31, 13, 17, 7), "even": (35, 18, 19, 10)}
 PERF = {"R14": (256, 256, 256, 10), "A01": (1024, 1024, 32, 10),
         "A05": (1024, 32, 1024, 10)}
-HALO_SHAPES = {"Z128": (256, 256, 128, 10), "Z512": (256, 256, 512, 10)}
+HALO_SHAPES = {"Z128": (256, 256, 128, 10), "Z512": (256, 256, 512, 10), "P512": (512, 512, 512, 10)}
 ALL = {**SMOKE, **PERF, **HALO_SHAPES}
 HALO_MODES = ("halo-sync", "halo-overlap")
 DEFAULT = "cpu,gpu,hybrid-fixed,hybrid-adaptive"
@@ -196,6 +196,11 @@ def main():
                             if not math.isfinite(ms) or ms < 0 or (steps and ms == 0):
                                 raise ValueError(f"bad time {ms}")
                             ratio = check(name, src, ref, dst, fixed)
+                            if mode == "hybrid-point":
+                                expected = (steps, ((nx-2)*(ny-2)*(nz-2)-1)*steps, 8*steps+48*max(0,steps-1))
+                                keys = ("CPU_POINT_UPDATES", "GPU_POINT_UPDATES", "POINT_BYTES")
+                                if tuple(int(metrics[k]) for k in keys) != expected:
+                                    raise ValueError("wrong per-point work coverage or payload")
                             if mode in HALO_MODES:
                                 expected = (16*nx*ny*steps, fixed*steps, (nz-2-fixed)*steps)
                                 keys = ("HALO_BYTES", "CPU_PLANE_UPDATES", "GPU_PLANE_UPDATES")

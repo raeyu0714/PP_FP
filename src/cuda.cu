@@ -41,7 +41,8 @@ double elapsed(const Event& a,const Event& b) {
 }
 // The interior Z range is implicit: local plane zero and the last local plane are read-only halos.
 // The XY faces in core planes are copied verbatim so D2H may safely copy whole planes.
-__global__ void update_cuda(const float* in,float* out,int nx,int ny,int lo,int hi,std::size_t p,std::size_t n) {
+template<bool SkipPoint>
+__global__ void update_cuda(const float* in,float* out,int nx,int ny,int lo,int hi,std::size_t p,std::size_t n,std::size_t skip) {
     const auto xi=static_cast<unsigned long long>(blockIdx.x)*blockDim.x+threadIdx.x;
     const auto yi=static_cast<unsigned long long>(blockIdx.y)*blockDim.y+threadIdx.y;
     if(xi>=static_cast<unsigned>(nx)||yi>=static_cast<unsigned>(ny))return;
@@ -49,6 +50,7 @@ __global__ void update_cuda(const float* in,float* out,int nx,int ny,int lo,int 
     const float* u=in; const float* v=in+n;
     for(unsigned long long z=static_cast<unsigned long long>(blockIdx.z)+lo;z<static_cast<unsigned>(hi);z+=gridDim.z) {
         const std::size_t i=static_cast<std::size_t>(z)*p+y*nx+x;
+        if constexpr(SkipPoint) { if(i==skip)continue; }
         const float a=u[i],b=v[i];
         if(x==0||x==static_cast<unsigned>(nx-1)||y==0||y==static_cast<unsigned>(ny-1)) {
             out[i]=a;out[i+n]=b;continue;
@@ -60,13 +62,14 @@ __global__ void update_cuda(const float* in,float* out,int nx,int ny,int lo,int 
         out[i+n]=b+(.08f*lv+(q-(.035f+.062f)*b));
     }
 }
-void launch_range(const float* in,float* out,Shape s,const Stream& stream,int lo,int hi) {
+template<bool SkipPoint=false>
+void launch_range(const float* in,float* out,Shape s,const Stream& stream,int lo,int hi,std::size_t skip=0) {
     if(lo>=hi)return;
     const auto yblocks=(static_cast<unsigned>(s.ny)+3)/4;
     if(yblocks>65535)throw std::runtime_error("NY exceeds CUDA grid limit for this kernel");
     const dim3 blocks((static_cast<unsigned>(s.nx)+31)/32,yblocks,
                       std::min(static_cast<unsigned>(hi-lo),65535u));
-    update_cuda<<<blocks,dim3(32,4),0,stream.s>>>(in,out,s.nx,s.ny,lo,hi,plane(s),volume(s));
+    update_cuda<SkipPoint><<<blocks,dim3(32,4),0,stream.s>>>(in,out,s.nx,s.ny,lo,hi,plane(s),volume(s),skip);
     CUDA(cudaGetLastError());
 }
 void launch(const float* in,float* out,Shape s,const Stream& stream) {
@@ -89,6 +92,67 @@ Result resident(Shape s,std::vector<float>& state) {
     CUDA(cudaStreamSynchronize(st.s));
     r.ms=since(start);r.kernel=elapsed(begin,end);
     r.gpu_plane_updates=static_cast<long long>(s.nz-2)*s.steps;
+    CUDA(cudaMemcpy(state.data(),in,bytes,cudaMemcpyDeviceToHost));
+    return r;
+}
+__global__ void gather_point_neighbors(const float* state,float* packed,std::size_t i,
+                                       std::size_t n,std::size_t x,std::size_t p) {
+    const unsigned t=threadIdx.x;
+    if(t>=12)return;
+    const unsigned which=t%6;
+    const std::size_t stride=which<2?1:(which<4?x:p);
+    packed[t]=state[(t/6)*n+(which%2?i+stride:i-stride)];
+}
+Result resident_one_point(Shape s,std::vector<float>& state) {
+    const auto p=plane(s),n=volume(s);
+    const std::size_t i=std::size_t(s.nz/2)*p+std::size_t(s.ny/2)*s.nx+(s.nx/2);
+    const std::size_t bytes=state.size()*sizeof(float);
+    Device a(state.size()),b(state.size()),gathered(12);
+    Pinned exchanges(14);
+    Stream stream;
+    float* neighbors=exchanges.p;
+    float* update=neighbors+12;
+    const std::size_t x=s.nx;
+    const std::size_t ids[]={i-1,i+1,i-x,i+x,i-p,i+p};
+    for(unsigned j=0;j<6;++j){neighbors[j]=state[ids[j]];neighbors[j+6]=state[ids[j]+n];}
+    float u=state[i],v=state[n+i];
+    auto *in=a.p,*out=b.p;
+    CUDA(cudaMemcpyAsync(in,state.data(),bytes,cudaMemcpyHostToDevice,stream.s));
+    CUDA(cudaMemcpyAsync(out,in,bytes,cudaMemcpyDeviceToDevice,stream.s));
+    CUDA(cudaStreamSynchronize(stream.s));
+    Result r;
+    const auto begin=Clock::now();
+    for(int step=0;step<s.steps;++step) {
+        // GPU reads the old CPU-owned value, already published by the previous iteration.
+        launch_range<true>(in,out,s,stream,1,s.nz-1,i);
+        if(step+1<s.steps) {
+            gather_point_neighbors<<<1,32,0,stream.s>>>(out,gathered.p,i,n,x,p);
+            CUDA(cudaGetLastError());
+        }
+        const auto tick=Clock::now();
+        auto lap=[&](const float* a,float c) {
+            return (a[0]+a[1]-2.f*c)+(a[2]+a[3]-2.f*c)+(a[4]+a[5]-2.f*c);
+        };
+        const float q=u*v*v;
+        update[0]=u+(.16f*lap(neighbors,u)+(.035f*(1.f-u)-q));
+        update[1]=v+(.08f*lap(neighbors+6,v)+(q-(.035f+.062f)*v));
+        u=update[0];v=update[1];
+        r.cpu+=since(tick);
+        CUDA(cudaMemcpyAsync(out+i,update,sizeof(float),cudaMemcpyHostToDevice,stream.s));
+        CUDA(cudaMemcpyAsync(out+n+i,update+1,sizeof(float),cudaMemcpyHostToDevice,stream.s));
+        if(step+1<s.steps) {
+            CUDA(cudaMemcpyAsync(neighbors,gathered.p,12*sizeof(float),cudaMemcpyDeviceToHost,stream.s));
+        }
+        // A later generation needs the new CPU point and its new GPU neighbors.
+        const auto wait=Clock::now();
+        CUDA(cudaStreamSynchronize(stream.s));
+        r.wait+=since(wait);
+        std::swap(in,out);
+    }
+    r.ms=since(begin);
+    r.cpu_point_updates=s.steps;
+    r.gpu_point_updates=(static_cast<unsigned long long>(s.nx-2)*(s.ny-2)*(s.nz-2)-1)*s.steps;
+    r.point_bytes=8ULL*s.steps+48ULL*(s.steps-1);
     CUDA(cudaMemcpy(state.data(),in,bytes,cudaMemcpyDeviceToHost));
     return r;
 }
@@ -181,6 +245,7 @@ Result solve_cuda(Shape s,const std::string& mode,std::vector<float>& state,int 
     if(s.steps==0) return {};
     CUDA(cudaFree(nullptr));  // keep CUDA context creation outside solver timing
     if(mode=="gpu")return resident(s,state);
+    if(mode=="hybrid-point")return resident_one_point(s,state);
     if(s.nz<4)throw std::runtime_error("Hybrid requires at least two interior Z planes (NZ >= 4)");
     const bool adaptive=mode=="hybrid-adaptive";
     if(fixed>s.nz-3)throw std::runtime_error("PPFP_CPU_PLANES must leave at least one interior GPU plane");
