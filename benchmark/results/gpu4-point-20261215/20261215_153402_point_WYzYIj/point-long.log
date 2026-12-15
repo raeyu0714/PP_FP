@@ -1,0 +1,9 @@
+R14: target GPU 12s, calibrated 68485 steps per mode
+R14 pair 1/3 gpu: 11.964180s
+R14 pair 1/3 hybrid-point: 12.685502s
+R14 pair 2/3 hybrid-point: 12.716536s
+R14 pair 2/3 gpu: 11.969274s
+R14 pair 3/3 gpu: 11.971553s
+R14 pair 3/3 hybrid-point: 12.746159s
+R14 paired GPU/Hybrid speedup median=0.941237x range=0.939228..0.943138x; median GPU minus Hybrid=-747.2615 ms
+Saved /home/pp26s108/pp-fp-runs/2aac4b2/results/20261215_153402_point_WYzYIj/point-long.csv (long runs time and verify work counts, not FP64)

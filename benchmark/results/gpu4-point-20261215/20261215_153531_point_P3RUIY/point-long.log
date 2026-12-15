@@ -1,0 +1,9 @@
+P512: target GPU 12s, calibrated 8524 steps per mode
+P512 pair 1/3 gpu: 11.992769s
+P512 pair 1/3 hybrid-point: 11.869195s
+P512 pair 2/3 hybrid-point: 11.885102s
+P512 pair 2/3 gpu: 11.993407s
+P512 pair 3/3 gpu: 11.993510s
+P512 pair 3/3 hybrid-point: 11.893103s
+P512 paired GPU/Hybrid speedup median=1.009113x range=1.008442..1.010411x; median GPU minus Hybrid=108.3045 ms
+Saved /home/pp26s108/pp-fp-runs/2aac4b2/results/20261215_153531_point_P3RUIY/point-long.csv (long runs time and verify work counts, not FP64)
