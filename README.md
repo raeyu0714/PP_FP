@@ -161,8 +161,10 @@ smoke also requires bit-identical results across halo variants.
 | `halo-early` | Before host packing and copy submission | Same staging buffers |
 | `halo-direct` | Before halo copy submission | DMA directly from/to the CPU vector seam planes |
 
-Both ping-pong generations' seam pages are registered outside solver timing
-in `halo-direct`; registration time is included in process wall time.
+In `halo-direct`, only the two ping-pong seam ranges are pinned, after the
+one-time upload and before the solve loop. They are unpinned before final
+whole-slab gather. CUDA bulk copies cannot span mixed pinned/pageable ranges.
+Registration and unregistration are included in process wall time, not solver time.
 This path must report zero timed host pack/commit cost, not zero transfers.
 The GPU interior never reads the incoming GPU halo plane; the GPU seam still
 waits on the copy event. The CPU likewise waits for the GPU halo before its

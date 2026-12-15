@@ -195,6 +195,12 @@ struct HaloPages {
     HaloPages()=default;
     HaloPages(const HaloPages&)=delete;
     ~HaloPages(){ for(auto it=active.rbegin();it!=active.rend();++it) cudaHostUnregister(*it); }
+    void unpin_all() {
+        while(!active.empty()) {
+            CUDA(cudaHostUnregister(active.back()));
+            active.pop_back();
+        }
+    }
 
     void pin_seams(float* a,float* b,std::size_t field,std::size_t p,int k) {
 #if defined(__linux__)
@@ -239,7 +245,6 @@ Result resident_halo(Shape s,std::vector<float>& state,int k,HaloMode mode) {
     const bool early=mode==HaloMode::Early||direct;
     auto next=state;
     HaloPages pages;
-    if(direct)pages.pin_seams(state.data(),next.data(),n,p,k);
     Pinned send(direct?0:2*p),recv(direct?0:2*p);
     Event c0,c1,g0,g1,g2,g3;
     // Streams are destroyed before registered pages and vectors, including on exceptions.
@@ -250,6 +255,9 @@ Result resident_halo(Shape s,std::vector<float>& state,int k,HaloMode mode) {
     CUDA(cudaMemcpy(in+m,state.data()+n+p*k,m*sizeof(float),cudaMemcpyHostToDevice));
     CUDA(cudaMemcpy(out,in,2*m*sizeof(float),cudaMemcpyDeviceToDevice));
     CUDA(cudaDeviceSynchronize());
+    // A single CUDA transfer cannot span both registered and unregistered host pages.
+    // Upload the whole slab before pinning only the seam pages for per-step copies.
+    if(direct)pages.pin_seams(state.data(),next.data(),n,p,k);
     Result r;
     r.first=r.last=k;
     const auto begin=Clock::now();
@@ -325,6 +333,8 @@ Result resident_halo(Shape s,std::vector<float>& state,int k,HaloMode mode) {
     r.ms=since(begin);
     r.cpu=r.cpu_interior+r.cpu_edge;
     r.kernel=r.gpu_interior+r.gpu_edge;
+    // The loop completed both streams before each swap. Unpin before the mixed-range gather.
+    if(direct)pages.unpin_all();
     // Gather only once. Outer physical Z planes were already initialized on the host.
     const std::size_t core_bytes=(m-2*p)*sizeof(float);
     CUDA(cudaMemcpy(state.data()+p*(k+1),in+p,core_bytes,cudaMemcpyDeviceToHost));
