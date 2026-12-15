@@ -95,6 +95,36 @@ Result resident(Shape s,std::vector<float>& state) {
     CUDA(cudaMemcpy(state.data(),in,bytes,cudaMemcpyDeviceToHost));
     return r;
 }
+Result resident_point_control(Shape s,std::vector<float>& state,bool sync_each_step) {
+    const std::size_t count=state.size(),bytes=count*sizeof(float),sentinel=volume(s);
+    Device a(count),b(count);
+    Stream stream;
+    auto* in=a.p; auto* out=b.p;
+    CUDA(cudaMemcpyAsync(in,state.data(),bytes,cudaMemcpyHostToDevice,stream.s));
+    CUDA(cudaMemcpyAsync(out,in,bytes,cudaMemcpyDeviceToDevice,stream.s));
+    CUDA(cudaStreamSynchronize(stream.s));
+    Result r;
+    const auto begin=Clock::now();
+    for(int step=0;step<s.steps;++step) {
+        // Same compiled SkipPoint=true kernel as Hybrid. No valid cell has index volume(s).
+        launch_range<true>(in,out,s,stream,1,s.nz-1,sentinel);
+        if(sync_each_step) {
+            const auto wait=Clock::now();
+            CUDA(cudaStreamSynchronize(stream.s));
+            r.wait+=since(wait);
+        }
+        std::swap(in,out);
+    }
+    if(!sync_each_step) {
+        const auto wait=Clock::now();
+        CUDA(cudaStreamSynchronize(stream.s));
+        r.wait+=since(wait);
+    }
+    r.ms=since(begin);
+    r.gpu_point_updates=static_cast<unsigned long long>(s.nx-2)*(s.ny-2)*(s.nz-2)*s.steps;
+    CUDA(cudaMemcpy(state.data(),in,bytes,cudaMemcpyDeviceToHost));
+    return r;
+}
 __global__ void gather_point_neighbors(const float* state,float* packed,std::size_t i,
                                        std::size_t n,std::size_t x,std::size_t p) {
     const unsigned t=threadIdx.x;
@@ -245,6 +275,8 @@ Result solve_cuda(Shape s,const std::string& mode,std::vector<float>& state,int 
     if(s.steps==0) return {};
     CUDA(cudaFree(nullptr));  // keep CUDA context creation outside solver timing
     if(mode=="gpu")return resident(s,state);
+    if(mode=="gpu-point-matched"||mode=="gpu-point-batched")
+        return resident_point_control(s,state,mode=="gpu-point-matched");
     if(mode=="hybrid-point")return resident_one_point(s,state);
     if(s.nz<4)throw std::runtime_error("Hybrid requires at least two interior Z planes (NZ >= 4)");
     const bool adaptive=mode=="hybrid-adaptive";

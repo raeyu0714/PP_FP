@@ -107,3 +107,39 @@ work counts, but are labeled TIMED_ONLY, not FP64-verified. Increase walltime
 if increasing the target or the number of pairs. Increasing steps improves
 timing resolution but does not reduce the exchange frequency; compare R14 and
 P512 at the same target to change work per timestep.
+
+## Confirm the P512 timing result and scan small resident splits
+
+```bash
+CPUS=2 bash scripts/bench.sh point-controls P512
+CPUS=2 bash scripts/bench.sh cuts R14
+```
+
+**Point controls** run a short FP64 check on **P512 itself**, then five paired
+long runs per mode by default in the same allocation. The controls separate
+kernel specialization from synchronization cadence:
+
+| Mode | Kernel path | Per-step host synchronization | CPU handoff |
+| --- | --- | --- | --- |
+| `gpu` | Original resident kernel | No | No |
+| `gpu-point-batched` | Same compiled skip-capable kernel as Hybrid, no cells skipped | No | No |
+| `gpu-point-matched` | Same skip-capable kernel, no cells skipped | Yes | No |
+| `hybrid-point` | Same skip-capable kernel, center cell skipped | Yes | Yes |
+
+The matched control isolates sync cadence; it deliberately does not emulate the
+gather and transfer traffic. Compare the paired ratios in `point-long.log`;
+`point-long.csv` records timings and normalized FP32 difference versus a stock
+GPU output for the same full step count. A disagreement stops the experiment
+and is retained in the CSV. This long cross-check is **not** an independent FP64
+reference. Set `POINT_SECONDS=6` if constrained to a five-minute allocation,
+or increase `WALLTIME` for longer trials. NumPy is recommended for P512, with
+approximately 4 GiB temporary storage needed for the short validation.
+
+**Cuts** compares zero CPU planes (true GPU-resident) to **1, 2, and 4**
+CPU planes with halo overlap on the same R14 input. Defaults: 100 timesteps,
+one warmup and five rotated trials, all checked against the same FP64 result.
+Outputs: `cuts.csv` and per-cut paired speedup ranges in `cuts.log`. Keep
+`CPUS` fixed. Override with `CUTS="1 2 4"`, `CUT_STEPS`, or `TRIALS`.
+To repeat using the teammate's optimized CPU backend rather than the bundled
+one, set `PPFP_UPSTREAM_CPU` to the absolute CPU-branch checkout path before
+submission. Run A01 and A05 as separate held-out cases after the R14 scan.

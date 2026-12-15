@@ -70,9 +70,10 @@ template<class T> static void save(const char* name,const std::vector<T>& data) 
 }
 int main(int argc,char** argv) try {
     using namespace pp;
-    if(argc!=8) throw std::runtime_error("usage: ppfp cpu|gpu|hybrid-fixed|hybrid-adaptive|halo-sync|halo-overlap|hybrid-point|reference NX NY NZ STEPS INPUT OUTPUT");
+    if(argc!=8) throw std::runtime_error("usage: ppfp cpu|gpu|hybrid-fixed|hybrid-adaptive|halo-sync|halo-overlap|hybrid-point|gpu-point-matched|gpu-point-batched|reference NX NY NZ STEPS INPUT OUTPUT");
     const std::string mode=argv[1];
-    if(mode!="cpu"&&mode!="reference"&&mode!="gpu"&&mode!="hybrid-fixed"&&mode!="hybrid-adaptive"&&mode!="halo-sync"&&mode!="halo-overlap"&&mode!="hybrid-point")
+    if(mode!="cpu"&&mode!="reference"&&mode!="gpu"&&mode!="hybrid-fixed"&&mode!="hybrid-adaptive"&&mode!="halo-sync"&&mode!="halo-overlap"&&mode!="hybrid-point"
+       &&mode!="gpu-point-matched"&&mode!="gpu-point-batched")
         throw std::runtime_error("unknown mode");
     const Shape s{integer(argv[2],3),integer(argv[3],3),integer(argv[4],3),integer(argv[5],0)};
     const auto limit=std::size_t(std::numeric_limits<std::streamsize>::max())/(2*sizeof(double));

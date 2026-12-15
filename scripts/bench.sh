@@ -7,7 +7,7 @@ root=$(cd -- "$(dirname -- "$script")/.." && pwd -P)
 cd -- "$root"
 
 usage() {
-  echo "Usage: bash scripts/bench.sh [all|cpu|gpu|hybrid-fixed|hybrid-adaptive|halo|halo-sync|halo-overlap|point] [smoke|R14|A01|A05|Z128|Z512|P512|perf]..." >&2
+  echo "Usage: bash scripts/bench.sh [all|cpu|gpu|hybrid-fixed|hybrid-adaptive|halo|halo-sync|halo-overlap|point|point-controls|cuts] [smoke|R14|A01|A05|Z128|Z512|P512|perf]..." >&2
   exit 2
 }
 
@@ -24,11 +24,13 @@ case "$mode" in
   all) modes=cpu,gpu,hybrid-fixed,hybrid-adaptive ;;
   halo) modes=gpu,halo-sync,halo-overlap ;;
   point) modes=gpu,hybrid-point ;;
+  point-controls) modes=gpu,gpu-point-batched,gpu-point-matched,hybrid-point ;;
+  cuts) modes=gpu,halo-overlap ;;
   cpu|gpu|hybrid-fixed|hybrid-adaptive|halo-sync|halo-overlap) modes=$mode ;;
   *) usage ;;
 esac
 if (( ! $# )); then
-  if [[ $mode == point ]]; then set -- P512; else set -- R14; fi
+  if [[ $mode == point || $mode == point-controls ]]; then set -- P512; else set -- R14; fi
 fi
 suite=perf
 cases=()
@@ -47,9 +49,11 @@ if (( ! inside )); then
   mkdir -p results
   out=$(mktemp -d "$root/results/$(date +%Y%m%d_%H%M%S)_${mode}_XXXXXX")
   printf 'Logs: %s\n' "$out"
-  # Same partition, task count, GRES and 5-minute default as PP-HW4.
+  wall_default=00:05:00
+  if [[ $mode == point-controls ]]; then wall_default=00:10:00; fi
+  # Same partition, task count and GRES as PP-HW4.
   if srun -p "${PARTITION:-nvidia}" -N1 -n1 -c "$cpus" --gres=gpu:nvidia:1 \
-       -t "${WALLTIME:-00:05:00}" bash -l "$script" --inside "$out" "$mode" "$@" \
+       -t "${WALLTIME:-$wall_default}" bash -l "$script" --inside "$out" "$mode" "$@" \
        2>&1 | tee "$out/srun.log"; then
     rc=0
   else
@@ -97,26 +101,44 @@ export OMP_PLACES=${OMP_PLACES:-cores}
 
 # Isolate build files per job to avoid races. Keep them out of the result folder.
 build="$root/build-gpu4/$SLURM_JOB_ID"
+scratch_args=()
+if [[ -n ${SLURM_TMPDIR:-} ]]; then scratch_args=(--scratch "$SLURM_TMPDIR"); fi
+cpu_backend_args=()
+if [[ -n ${PPFP_UPSTREAM_CPU:-} ]]; then
+  cpu_backend_args=("-DPPFP_UPSTREAM_CPU=$PPFP_UPSTREAM_CPU" -DSTENCIL_ENABLE_CUDA=OFF)
+fi
 {
   cmake -S . -B "$build" -DCMAKE_BUILD_TYPE=Release -DPPFP_CUDA=ON \
-    -DCMAKE_CUDA_COMPILER="$(command -v nvcc)" "-DCMAKE_CUDA_ARCHITECTURES=${CUDA_ARCH:-120}"
+    -DCMAKE_CUDA_COMPILER="$(command -v nvcc)" "-DCMAKE_CUDA_ARCHITECTURES=${CUDA_ARCH:-120}" "${cpu_backend_args[@]}"
   cmake --build "$build" -j "$OMP_NUM_THREADS"
   ctest --test-dir "$build" --output-on-failure
 } 2>&1 | tee "$out/build.log"
 
 # Always verify a small case set before burning GPU time on the perf cases.
-python3 benchmark/run.py --exe "$build/ppfp" --suite smoke --modes "$modes" \
+python3 benchmark/run.py --exe "$build/ppfp" "${scratch_args[@]}" --suite smoke --modes "$modes" \
   --repeat 1 --warmup 0 --timeout "${CASE_TIMEOUT:-90}" --csv "$out/smoke.csv" \
   2>&1 | tee "$out/smoke.log"
-if [[ $suite == perf && $mode == point ]]; then
-  # A separately validated short run avoids trying to compute a 100-second GPU run in FP64 on CPU.
-  python3 benchmark/run.py --exe "$build/ppfp" --case R14 --modes "$modes" --repeat 1 --warmup 0 \
-    --timeout "${CASE_TIMEOUT:-90}" --csv "$out/point-check.csv" 2>&1 | tee "$out/point-check.log"
-  python3 benchmark/point_long.py --exe "$build/ppfp" "${cases[@]}" \
-    --target-seconds "${POINT_SECONDS:-12}" --pairs "${TRIALS:-3}" --timeout "${POINT_TIMEOUT:-180}" \
+if [[ $suite == perf && ( $mode == point || $mode == point-controls ) ]]; then
+  # FP64 validates the actual long-run geometry; the much longer run uses a GPU FP32 anchor.
+  if (( ! ${#cases[@]} )); then cases=(--case P512); fi
+  controls=()
+  pairs=3
+  if [[ $mode == point-controls ]]; then controls=(--controls); pairs=5; fi
+  python3 benchmark/run.py --exe "$build/ppfp" "${scratch_args[@]}" "${cases[@]}" --steps 10 \
+    --modes "$modes" --repeat 1 --warmup 0 --timeout "${CASE_TIMEOUT:-90}" \
+    --csv "$out/point-check.csv" 2>&1 | tee "$out/point-check.log"
+  python3 benchmark/point_long.py --exe "$build/ppfp" "${scratch_args[@]}" "${cases[@]}" "${controls[@]}" \
+    --target-seconds "${POINT_SECONDS:-12}" --pairs "${TRIALS:-$pairs}" --timeout "${POINT_TIMEOUT:-180}" \
     --csv "$out/point-long.csv" 2>&1 | tee "$out/point-long.log"
+elif [[ $suite == perf && $mode == cuts ]]; then
+  if (( ! ${#cases[@]} )); then cases=(--case R14); fi
+  read -r -a cuts <<< "${CUTS:-1 2 4}"
+  env -u PPFP_CPU_PLANES python3 benchmark/run.py --exe "$build/ppfp" "${scratch_args[@]}" "${cases[@]}" \
+    --steps "${CUT_STEPS:-100}" --sweep-cuts "${cuts[@]}" --repeat "${TRIALS:-5}" \
+    --warmup "${WARMUP:-1}" --timeout "${CASE_TIMEOUT:-90}" \
+    --csv "$out/cuts.csv" 2>&1 | tee "$out/cuts.log"
 elif [[ $suite == perf ]]; then
-  python3 benchmark/run.py --exe "$build/ppfp" --suite perf "${cases[@]}" --modes "$modes" \
+  python3 benchmark/run.py --exe "$build/ppfp" "${scratch_args[@]}" --suite perf "${cases[@]}" --modes "$modes" \
     --repeat "${TRIALS:-5}" --warmup "${WARMUP:-1}" --timeout "${CASE_TIMEOUT:-90}" \
     --csv "$out/bench.csv" 2>&1 | tee "$out/bench.log"
 fi

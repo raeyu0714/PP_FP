@@ -26,6 +26,7 @@ PERF = {"R14": (256, 256, 256, 10), "A01": (1024, 1024, 32, 10),
         "A05": (1024, 32, 1024, 10)}
 HALO_SHAPES = {"Z128": (256, 256, 128, 10), "Z512": (256, 256, 512, 10), "P512": (512, 512, 512, 10)}
 ALL = {**SMOKE, **PERF, **HALO_SHAPES}
+POINT_CONTROLS = ("gpu-point-matched", "gpu-point-batched")
 HALO_MODES = ("halo-sync", "halo-overlap")
 DEFAULT = "cpu,gpu,hybrid-fixed,hybrid-adaptive"
 F32 = struct.Struct("<f")
@@ -150,6 +151,8 @@ def main():
     p.add_argument("--repeat", type=int, default=1)
     p.add_argument("--warmup", type=int, default=0)
     p.add_argument("--cpu-planes", type=int, default=os.environ.get("PPFP_CPU_PLANES"))
+    p.add_argument("--steps", type=int, help="override steps for explicit non-smoke cases")
+    p.add_argument("--sweep-cuts", type=int, nargs="+", help="compare resident GPU with these halo-overlap CPU cuts")
     p.add_argument("--timeout", type=int, default=600, help="seconds per process")
     p.add_argument("--csv", type=Path, default=Path("results/runs.csv"))
     p.add_argument("--scratch", type=Path, help="temporary directory parent; defaults to CSV directory")
@@ -162,6 +165,17 @@ def main():
     if not a.exe.is_file():
         p.error(f"missing executable: {a.exe}")
     ids = a.case or list(SMOKE if a.suite == "smoke" else PERF)
+    if a.steps is not None:
+        if a.steps < 1 or not a.case or any(name in SMOKE for name in ids):
+            p.error("--steps requires explicit non-smoke cases and a positive count")
+        for name in ids:
+            ALL[name] = (*ALL[name][:3], a.steps)
+    if a.sweep_cuts is not None:
+        if not a.case or any(name in SMOKE for name in ids) or a.cpu_planes is not None:
+            p.error("--sweep-cuts requires explicit non-smoke cases and no fixed PPFP_CPU_PLANES")
+        if len(set(a.sweep_cuts)) != len(a.sweep_cuts) or min(a.sweep_cuts) < 1:
+            p.error("sweep cuts must be distinct, positive plane counts")
+        modes = ["gpu"] + [f"halo-overlap-k{k}" for k in a.sweep_cuts]
     a.csv.parent.mkdir(parents=True, exist_ok=True)
     scratch = a.scratch or a.csv.parent
     scratch.mkdir(parents=True, exist_ok=True)
@@ -175,6 +189,8 @@ def main():
             fixed = a.cpu_planes if a.cpu_planes is not None else (2 if name in SMOKE else max(1, round((nz-2)/8)))
             if not 1 <= fixed <= nz-3:
                 p.error(f"{name}: choose 1..{nz-3} CPU planes")
+            if a.sweep_cuts and max(a.sweep_cuts) > nz-3:
+                p.error(f"{name}: every cut must leave at least one GPU plane")
             with tempfile.TemporaryDirectory(dir=scratch) as d:
                 src, ref, dst = (Path(d)/t for t in ("input", "ref", "output"))
                 make_input(name, src, fixed)
@@ -182,31 +198,41 @@ def main():
                 env.pop("PPFP_CPU_PLANES", None)
                 run(a.exe.resolve(), "reference", dims, src, ref, env, a.timeout)
                 times = {mode: [] for mode in modes}
-                halo_metrics = {mode: [] for mode in modes if mode in HALO_MODES}
+                halo_metrics = {mode: [] for mode in modes if mode in HALO_MODES or mode.startswith("halo-overlap-k")}
                 for trial in range(-a.warmup, a.repeat):
                     start = trial % len(modes)
                     halo_output = None
                     for mode in modes[start:] + modes[:start]:
                         options = env.copy()
-                        if mode == "hybrid-fixed" or mode in HALO_MODES:
-                            options["PPFP_CPU_PLANES"] = str(fixed)
+                        cut = fixed
+                        backend = mode
+                        if mode.startswith("halo-overlap-k"):
+                            cut = int(mode.split("-k", 1)[1])
+                            backend = "halo-overlap"
+                        if backend == "hybrid-fixed" or backend in HALO_MODES:
+                            options["PPFP_CPU_PLANES"] = str(cut)
                         try:
-                            metrics, wall = run(a.exe.resolve(), mode, dims, src, dst, options, a.timeout)
+                            metrics, wall = run(a.exe.resolve(), backend, dims, src, dst, options, a.timeout)
                             ms = float(metrics["TIME_MS"])
                             if not math.isfinite(ms) or ms < 0 or (steps and ms == 0):
                                 raise ValueError(f"bad time {ms}")
-                            ratio = check(name, src, ref, dst, fixed)
+                            ratio = check(name, src, ref, dst, cut)
                             if mode == "hybrid-point":
                                 expected = (steps, ((nx-2)*(ny-2)*(nz-2)-1)*steps, 8*steps+48*max(0,steps-1))
                                 keys = ("CPU_POINT_UPDATES", "GPU_POINT_UPDATES", "POINT_BYTES")
                                 if tuple(int(metrics[k]) for k in keys) != expected:
                                     raise ValueError("wrong per-point work coverage or payload")
-                            if mode in HALO_MODES:
-                                expected = (16*nx*ny*steps, fixed*steps, (nz-2-fixed)*steps)
+                            if mode in POINT_CONTROLS:
+                                expected = (0, (nx-2)*(ny-2)*(nz-2)*steps, 0)
+                                keys = ("CPU_POINT_UPDATES", "GPU_POINT_UPDATES", "POINT_BYTES")
+                                if tuple(int(metrics[k]) for k in keys) != expected:
+                                    raise ValueError("point control must compute every interior point on GPU")
+                            if backend in HALO_MODES:
+                                expected = (16*nx*ny*steps, cut*steps, (nz-2-cut)*steps)
                                 keys = ("HALO_BYTES", "CPU_PLANE_UPDATES", "GPU_PLANE_UPDATES")
                                 if tuple(int(metrics[key]) for key in keys) != expected:
                                     raise ValueError("wrong halo bytes or work coverage")
-                                if steps and int(metrics["CPU_PLANES_LAST"]) != fixed:
+                                if steps and int(metrics["CPU_PLANES_LAST"]) != cut:
                                     raise ValueError("resident halo cut changed")
                                 if name in SMOKE:
                                     current = dst.read_bytes()
@@ -222,7 +248,7 @@ def main():
                             csvout.writerow([name,*dims,mode,trial,ms,wall,rate,ratio,"AC",json.dumps(metrics)])
                             report.flush()
                             times[mode].append(ms)
-                            if mode in HALO_MODES:
+                            if backend in HALO_MODES:
                                 halo_metrics[mode].append(metrics)
                 for mode, samples in times.items():
                     print(f"{name} {mode}: AC {len(samples)} runs median={statistics.median(samples):.6f} ms", flush=True)
@@ -232,6 +258,14 @@ def main():
                     summary = " ".join(f"{key}={statistics.median(float(s[key]) for s in samples):.6g}"
                                        for key in keys)
                     print(f"{name} {mode} {summary}", flush=True)
+                if a.sweep_cuts:
+                    gpu_times = times["gpu"]
+                    for k in a.sweep_cuts:
+                        key = f"halo-overlap-k{k}"
+                        gain = [g/h for g, h in zip(gpu_times, times[key])]
+                        print(f"{name} k={k}: paired GPU/Hybrid "
+                              f"median={statistics.median(gain):.4f}x range={min(gain):.4f}..{max(gain):.4f}x",
+                              flush=True)
                 if all(mode in times for mode in HALO_MODES):
                     sync, overlap = (statistics.median(times[mode]) for mode in HALO_MODES)
                     print(f"{name} sync/overlap speedup={sync/overlap:.4f}x", flush=True)
