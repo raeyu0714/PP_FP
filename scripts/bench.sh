@@ -7,7 +7,7 @@ root=$(cd -- "$(dirname -- "$script")/.." && pwd -P)
 cd -- "$root"
 
 usage() {
-  echo "Usage: bash scripts/bench.sh [all|cpu|gpu|hybrid-fixed|hybrid-adaptive|halo|halo-sync|halo-overlap|point|point-controls|cuts] [smoke|R14|A01|A05|Z128|Z512|P512|perf]..." >&2
+  echo "Usage: bash scripts/bench.sh [all|cpu|gpu|hybrid-fixed|hybrid-adaptive|halo|halo-sync|halo-overlap|halo-opt|point|point-controls|cuts] [smoke|R14|A01|A05|Z128|Z512|P512|perf]..." >&2
   exit 2
 }
 
@@ -23,6 +23,10 @@ mode=${1:-all}
 case "$mode" in
   all) modes=cpu,gpu,hybrid-fixed,hybrid-adaptive ;;
   halo) modes=gpu,halo-sync,halo-overlap ;;
+  halo-opt)
+    modes=gpu,halo-overlap,halo-early
+    if [[ ${HALO_DIRECT:-1} != 0 ]]; then modes+=,halo-direct; fi
+    ;;
   point) modes=gpu,hybrid-point ;;
   point-controls) modes=gpu,gpu-point-batched,gpu-point-matched,hybrid-point ;;
   cuts) modes=gpu,halo-overlap ;;
@@ -30,7 +34,13 @@ case "$mode" in
   *) usage ;;
 esac
 if (( ! $# )); then
-  if [[ $mode == point || $mode == point-controls ]]; then set -- P512; else set -- R14; fi
+  if [[ $mode == point || $mode == point-controls ]]; then
+    set -- P512
+  elif [[ $mode == halo-opt ]]; then
+    set -- A05
+  else
+    set -- R14
+  fi
 fi
 suite=perf
 cases=()
@@ -130,6 +140,12 @@ if [[ $suite == perf && ( $mode == point || $mode == point-controls ) ]]; then
   python3 benchmark/point_long.py --exe "$build/ppfp" "${scratch_args[@]}" "${cases[@]}" "${controls[@]}" \
     --target-seconds "${POINT_SECONDS:-12}" --pairs "${TRIALS:-$pairs}" --timeout "${POINT_TIMEOUT:-180}" \
     --csv "$out/point-long.csv" 2>&1 | tee "$out/point-long.log"
+elif [[ $suite == perf && $mode == halo-opt ]]; then
+  if (( ! ${#cases[@]} )); then cases=(--case A05); fi
+  python3 benchmark/run.py --exe "$build/ppfp" "${scratch_args[@]}" "${cases[@]}" --modes "$modes" \
+    --steps "${HALO_STEPS:-100}" --cpu-planes "${PPFP_CPU_PLANES:-2}" --repeat "${TRIALS:-5}" \
+    --warmup "${WARMUP:-1}" --timeout "${CASE_TIMEOUT:-90}" \
+    --csv "$out/halo-opt.csv" 2>&1 | tee "$out/halo-opt.log"
 elif [[ $suite == perf && $mode == cuts ]]; then
   if (( ! ${#cases[@]} )); then cases=(--case R14); fi
   read -r -a cuts <<< "${CUTS:-1 2 4}"

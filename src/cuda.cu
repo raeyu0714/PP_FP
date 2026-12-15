@@ -2,6 +2,10 @@
 #include <cuda_runtime.h>
 #include <algorithm>
 #include <cstring>
+#include <cstdint>
+#if defined(__linux__)
+#include <unistd.h>
+#endif
 #include <stdexcept>
 #include <utility>
 
@@ -19,8 +23,8 @@ struct Device {
 };
 struct Pinned {
     float* p=nullptr;
-    explicit Pinned(std::size_t n){ CUDA(cudaMallocHost(reinterpret_cast<void**>(&p),n*sizeof(float))); }
-    ~Pinned(){ cudaFreeHost(p); }
+    explicit Pinned(std::size_t n){ if(n) CUDA(cudaMallocHost(reinterpret_cast<void**>(&p),n*sizeof(float))); }
+    ~Pinned(){ if(p) cudaFreeHost(p); }
     Pinned(const Pinned&)=delete;
 };
 struct Stream {
@@ -186,15 +190,60 @@ Result resident_one_point(Shape s,std::vector<float>& state) {
     CUDA(cudaMemcpy(state.data(),in,bytes,cudaMemcpyDeviceToHost));
     return r;
 }
-Result resident_halo(Shape s,std::vector<float>& state,int k,bool overlap) {
+struct HaloPages {
+    std::vector<void*> active;
+    HaloPages()=default;
+    HaloPages(const HaloPages&)=delete;
+    ~HaloPages(){ for(auto it=active.rbegin();it!=active.rend();++it) cudaHostUnregister(*it); }
+
+    void pin_seams(float* a,float* b,std::size_t field,std::size_t p,int k) {
+#if defined(__linux__)
+        const long page_query=sysconf(_SC_PAGESIZE);
+        if(page_query<=0)throw std::runtime_error("cannot determine host page size");
+        const auto page=static_cast<std::uintptr_t>(page_query);
+        using Span=std::pair<std::uintptr_t,std::uintptr_t>;
+        std::vector<Span> pages;
+        for(float* generation:{a,b}) for(std::size_t offset:{std::size_t(0),field}) {
+            // Adjacent planes: CPU's last plane (send) and the GPU halo in the CPU buffer (receive).
+            const auto begin=reinterpret_cast<std::uintptr_t>(generation+offset+p*k);
+            const auto end=begin+2*p*sizeof(float);
+            pages.emplace_back(begin-begin%page,end+(page-end%page)%page);
+        }
+        std::sort(pages.begin(),pages.end());
+        std::vector<Span> merged;
+        for(auto range:pages) {
+            if(!merged.empty()&&range.first<=merged.back().second)
+                merged.back().second=std::max(merged.back().second,range.second);
+            else merged.push_back(range);
+        }
+        active.reserve(merged.size());
+        for(auto range:merged) {
+            auto* ptr=reinterpret_cast<void*>(range.first);
+            CUDA(cudaHostRegister(ptr,range.second-range.first,cudaHostRegisterDefault));
+            active.push_back(ptr);
+        }
+#else
+        (void)a; (void)b; (void)field; (void)p; (void)k;
+        throw std::runtime_error("halo-direct requires Linux page registration");
+#endif
+    }
+};
+enum class HaloMode { Sync, Overlap, Early, Direct };
+Result resident_halo(Shape s,std::vector<float>& state,int k,HaloMode mode) {
     const std::size_t p=plane(s),n=volume(s),b=p*sizeof(float);
     const Shape local{s.nx,s.ny,s.nz-k,1};
     const std::size_t m=volume(local);
     Device a(2*m),d(2*m);
-    Pinned send(2*p),recv(2*p);
-    Event c0,c1,g0,g1,g2,g3;
-    Stream copy,compute;
+    const bool overlap=mode!=HaloMode::Sync;
+    const bool direct=mode==HaloMode::Direct;
+    const bool early=mode==HaloMode::Early||direct;
     auto next=state;
+    HaloPages pages;
+    if(direct)pages.pin_seams(state.data(),next.data(),n,p,k);
+    Pinned send(direct?0:2*p),recv(direct?0:2*p);
+    Event c0,c1,g0,g1,g2,g3;
+    // Streams are destroyed before registered pages and vectors, including on exceptions.
+    Stream copy,compute;
     auto* in=a.p; auto* out=d.p;
     // Pack directly into persistent device buffers once. Local z=0 maps to global z=k (CPU halo).
     CUDA(cudaMemcpy(in,state.data()+p*k,m*sizeof(float),cudaMemcpyHostToDevice));
@@ -205,22 +254,32 @@ Result resident_halo(Shape s,std::vector<float>& state,int k,bool overlap) {
     r.first=r.last=k;
     const auto begin=Clock::now();
     for(int step=0;step<s.steps;++step) {
-        auto tick=Clock::now();
-        std::memcpy(send.p,state.data()+p*k,b);
-        std::memcpy(send.p+p,state.data()+n+p*k,b);
-        r.pack+=since(tick);
-        c0.record(copy);
-        CUDA(cudaMemcpyAsync(in,send.p,b,cudaMemcpyHostToDevice,copy.s));
-        CUDA(cudaMemcpyAsync(in+m,send.p+p,b,cudaMemcpyHostToDevice,copy.s));
-        CUDA(cudaMemcpyAsync(recv.p,in+p,b,cudaMemcpyDeviceToHost,copy.s));
-        CUDA(cudaMemcpyAsync(recv.p+p,in+m+p,b,cudaMemcpyDeviceToHost,copy.s));
-        c1.record(copy);
-
         auto gpu_inside=[&] {
             g0.record(compute);
             launch_range(in,out,local,compute,2,local.nz-1);
             g1.record(compute);
         };
+        // Interior never reads the incoming local plane zero. Enqueue it before any host memcpy.
+        if(early)gpu_inside();
+        auto tick=Clock::now();
+        const float* from_u=state.data()+p*k;
+        const float* from_v=state.data()+n+p*k;
+        float* to_u=state.data()+p*(k+1);
+        float* to_v=state.data()+n+p*(k+1);
+        if(!direct) {
+            std::memcpy(send.p,from_u,b);
+            std::memcpy(send.p+p,from_v,b);
+            r.pack+=since(tick);
+            from_u=send.p; from_v=send.p+p;
+            to_u=recv.p; to_v=recv.p+p;
+        }
+        c0.record(copy);
+        CUDA(cudaMemcpyAsync(in,from_u,b,cudaMemcpyHostToDevice,copy.s));
+        CUDA(cudaMemcpyAsync(in+m,from_v,b,cudaMemcpyHostToDevice,copy.s));
+        CUDA(cudaMemcpyAsync(to_u,in+p,b,cudaMemcpyDeviceToHost,copy.s));
+        CUDA(cudaMemcpyAsync(to_v,in+m+p,b,cudaMemcpyDeviceToHost,copy.s));
+        c1.record(copy);
+
         auto cpu_inside=[&] {
             if(k>1) {
                 const auto t=Clock::now();
@@ -232,13 +291,15 @@ Result resident_halo(Shape s,std::vector<float>& state,int k,bool overlap) {
             auto t=Clock::now();
             CUDA(cudaEventSynchronize(c1.e));
             r.halo_wait+=since(t);
-            t=Clock::now();
-            std::memcpy(state.data()+p*(k+1),recv.p,b);
-            std::memcpy(state.data()+n+p*(k+1),recv.p+p,b);
-            r.commit+=since(t);
+            if(!direct) {
+                t=Clock::now();
+                std::memcpy(state.data()+p*(k+1),recv.p,b);
+                std::memcpy(state.data()+n+p*(k+1),recv.p+p,b);
+                r.commit+=since(t);
+            }
         };
         if(!overlap)receive();
-        gpu_inside();
+        if(!early)gpu_inside();
         // In overlap mode only the seam kernel depends on the copy stream.
         if(overlap) CUDA(cudaStreamWaitEvent(compute.s,c1.e,0));
         g2.record(compute);
@@ -281,8 +342,11 @@ Result solve_cuda(Shape s,const std::string& mode,std::vector<float>& state,int 
     if(s.nz<4)throw std::runtime_error("Hybrid requires at least two interior Z planes (NZ >= 4)");
     const bool adaptive=mode=="hybrid-adaptive";
     if(fixed>s.nz-3)throw std::runtime_error("PPFP_CPU_PLANES must leave at least one interior GPU plane");
-    if(mode=="halo-sync"||mode=="halo-overlap")
-        return resident_halo(s,state,fixed?fixed:std::max(1,(s.nz-2)/8),mode=="halo-overlap");
+    if(mode=="halo-sync"||mode=="halo-overlap"||mode=="halo-early"||mode=="halo-direct") {
+        const auto variant=mode=="halo-sync"?HaloMode::Sync:mode=="halo-early"?HaloMode::Early:
+                           mode=="halo-direct"?HaloMode::Direct:HaloMode::Overlap;
+        return resident_halo(s,state,fixed?fixed:std::max(1,(s.nz-2)/8),variant);
+    }
     const std::size_t p=plane(s),n=volume(s);
     const std::size_t max_local=p*(s.nz-(adaptive?1:std::max(1,fixed==0?(s.nz-2)/4:fixed)));
     auto next=state;

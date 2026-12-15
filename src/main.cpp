@@ -70,9 +70,9 @@ template<class T> static void save(const char* name,const std::vector<T>& data) 
 }
 int main(int argc,char** argv) try {
     using namespace pp;
-    if(argc!=8) throw std::runtime_error("usage: ppfp cpu|gpu|hybrid-fixed|hybrid-adaptive|halo-sync|halo-overlap|hybrid-point|gpu-point-matched|gpu-point-batched|reference NX NY NZ STEPS INPUT OUTPUT");
+    if(argc!=8) throw std::runtime_error("usage: ppfp cpu|gpu|hybrid-fixed|hybrid-adaptive|halo-sync|halo-overlap|halo-early|halo-direct|hybrid-point|gpu-point-matched|gpu-point-batched|reference NX NY NZ STEPS INPUT OUTPUT");
     const std::string mode=argv[1];
-    if(mode!="cpu"&&mode!="reference"&&mode!="gpu"&&mode!="hybrid-fixed"&&mode!="hybrid-adaptive"&&mode!="halo-sync"&&mode!="halo-overlap"&&mode!="hybrid-point"
+    if(mode!="cpu"&&mode!="reference"&&mode!="gpu"&&mode!="hybrid-fixed"&&mode!="hybrid-adaptive"&&mode!="halo-sync"&&mode!="halo-overlap"&&mode!="halo-early"&&mode!="halo-direct"&&mode!="hybrid-point"
        &&mode!="gpu-point-matched"&&mode!="gpu-point-batched")
         throw std::runtime_error("unknown mode");
     const Shape s{integer(argv[2],3),integer(argv[3],3),integer(argv[4],3),integer(argv[5],0)};
@@ -100,7 +100,7 @@ int main(int argc,char** argv) try {
             r.cpu_plane_updates=static_cast<long long>(s.nz-2)*s.steps;
         } else {
             int fixed=0;
-            if(mode=="hybrid-fixed"||mode=="halo-sync"||mode=="halo-overlap")
+            if(mode=="hybrid-fixed"||mode=="halo-sync"||mode=="halo-overlap"||mode=="halo-early"||mode=="halo-direct")
                 if(const char* e=std::getenv("PPFP_CPU_PLANES")) fixed=integer(e,1);
             r=solve_cuda(s,mode,state,fixed);
         }

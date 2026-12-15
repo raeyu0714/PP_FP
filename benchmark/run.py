@@ -27,7 +27,8 @@ PERF = {"R14": (256, 256, 256, 10), "A01": (1024, 1024, 32, 10),
 HALO_SHAPES = {"Z128": (256, 256, 128, 10), "Z512": (256, 256, 512, 10), "P512": (512, 512, 512, 10)}
 ALL = {**SMOKE, **PERF, **HALO_SHAPES}
 POINT_CONTROLS = ("gpu-point-matched", "gpu-point-batched")
-HALO_MODES = ("halo-sync", "halo-overlap")
+HALO_MODES = ("halo-sync", "halo-overlap", "halo-early", "halo-direct")
+HALO_SYNC_PAIR = ("halo-sync", "halo-overlap")
 DEFAULT = "cpu,gpu,hybrid-fixed,hybrid-adaptive"
 F32 = struct.Struct("<f")
 MASK = (1 << 64) - 1
@@ -234,10 +235,12 @@ def main():
                                     raise ValueError("wrong halo bytes or work coverage")
                                 if steps and int(metrics["CPU_PLANES_LAST"]) != cut:
                                     raise ValueError("resident halo cut changed")
+                                if backend == "halo-direct" and (float(metrics["PACK_MS"]) or float(metrics["COMMIT_MS"])):
+                                    raise ValueError("halo-direct must not use host staging copies")
                                 if name in SMOKE:
                                     current = dst.read_bytes()
                                     if halo_output is not None and current != halo_output:
-                                        raise ValueError("sync and overlap produced different FP32 results")
+                                        raise ValueError("halo variants produced different FP32 results")
                                     halo_output = current
                         except Exception as exc:
                             csvout.writerow([name,*dims,mode,trial,"","","","","FAIL",json.dumps(str(exc))])
@@ -253,7 +256,7 @@ def main():
                 for mode, samples in times.items():
                     print(f"{name} {mode}: AC {len(samples)} runs median={statistics.median(samples):.6f} ms", flush=True)
                 for mode, samples in halo_metrics.items():
-                    keys = ("HALO_COPY_MS", "HALO_WAIT_MS", "GPU_HALO_GAP_MS", "GPU_INTERIOR_MS",
+                    keys = ("PACK_MS", "COMMIT_MS", "HALO_COPY_MS", "HALO_WAIT_MS", "GPU_HALO_GAP_MS", "GPU_INTERIOR_MS",
                             "CPU_INTERIOR_MS", "HALO_BYTES")
                     summary = " ".join(f"{key}={statistics.median(float(s[key]) for s in samples):.6g}"
                                        for key in keys)
@@ -266,9 +269,15 @@ def main():
                         print(f"{name} k={k}: paired GPU/Hybrid "
                               f"median={statistics.median(gain):.4f}x range={min(gain):.4f}..{max(gain):.4f}x",
                               flush=True)
-                if all(mode in times for mode in HALO_MODES):
-                    sync, overlap = (statistics.median(times[mode]) for mode in HALO_MODES)
+                if all(mode in times for mode in HALO_SYNC_PAIR):
+                    sync, overlap = (statistics.median(times[mode]) for mode in HALO_SYNC_PAIR)
                     print(f"{name} sync/overlap speedup={sync/overlap:.4f}x", flush=True)
+                for first, second in (("halo-overlap", "halo-early"), ("halo-early", "halo-direct"),
+                                      ("gpu", "halo-early"), ("gpu", "halo-direct")):
+                    if first in times and second in times:
+                        gain = [x/y for x,y in zip(times[first], times[second])]
+                        print(f"{name} paired {first}/{second}: median={statistics.median(gain):.4f}x "
+                              f"range={min(gain):.4f}..{max(gain):.4f}x", flush=True)
     print(f"Saved {a.csv}")
 
 

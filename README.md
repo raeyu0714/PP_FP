@@ -143,3 +143,36 @@ Outputs: `cuts.csv` and per-cut paired speedup ranges in `cuts.log`. Keep
 To repeat using the teammate's optimized CPU backend rather than the bundled
 one, set `PPFP_UPSTREAM_CPU` to the absolute CPU-branch checkout path before
 submission. Run A01 and A05 as separate held-out cases after the R14 scan.
+
+## A05: early GPU launch and direct halo DMA
+
+```bash
+CPUS=2 bash scripts/bench.sh halo-opt A05
+```
+
+Defaults: same GPU allocation, 100 steps, two CPU planes, one warmup and five
+rotated trials. All runs are checked against FP64 and the exact halo byte count;
+smoke also requires bit-identical results across halo variants.
+
+| Mode | GPU interior launch | Host halo |
+| --- | --- | --- |
+| `gpu` | Whole grid on GPU | None |
+| `halo-overlap` | After host packing and copy submission | Original pinned staging buffers |
+| `halo-early` | Before host packing and copy submission | Same staging buffers |
+| `halo-direct` | Before halo copy submission | DMA directly from/to the CPU vector seam planes |
+
+Both ping-pong generations' seam pages are registered outside solver timing
+in `halo-direct`; registration time is included in process wall time.
+This path must report zero timed host pack/commit cost, not zero transfers.
+The GPU interior never reads the incoming GPU halo plane; the GPU seam still
+waits on the copy event. The CPU likewise waits for the GPU halo before its
+seam update. No grid math, cut, transfer payload, or kernel launch geometry
+changes among the three halo variants. This uses CUDA host page registration,
+described in the [CUDA runtime memory reference](https://docs.nvidia.com/cuda/cuda-runtime-api/cuda_runtime_api/group__CUDART__MEMORY.html).
+If registration is unavailable on the node, rerun with `HALO_DIRECT=0` to
+test the early launch alone; no silent fallback is used.
+
+Read `halo-opt.csv` and `halo-opt.log`. Compare `halo-overlap/halo-early`
+first, then `halo-early/halo-direct`, and finally compare each case with GPU-only.
+A faster Hybrid variant is not necessarily faster than the GPU-only baseline.
+The optional `PPFP_UPSTREAM_CPU` backend is not needed for this comparison.
