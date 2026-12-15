@@ -1,0 +1,167 @@
+#include "solver.hpp"
+#include <cuda_runtime.h>
+#include <algorithm>
+#include <cstring>
+#include <stdexcept>
+#include <utility>
+
+namespace pp {
+namespace {
+void check(cudaError_t status,const char* operation) {
+    if(status!=cudaSuccess) throw std::runtime_error(std::string(operation)+": "+cudaGetErrorString(status));
+}
+#define CUDA(call) check((call),#call)
+struct Device {
+    float* p=nullptr;
+    explicit Device(std::size_t n){ CUDA(cudaMalloc(reinterpret_cast<void**>(&p),n*sizeof(float))); }
+    ~Device(){ cudaFree(p); }
+    Device(const Device&)=delete;
+};
+struct Pinned {
+    float* p=nullptr;
+    explicit Pinned(std::size_t n){ CUDA(cudaMallocHost(reinterpret_cast<void**>(&p),n*sizeof(float))); }
+    ~Pinned(){ cudaFreeHost(p); }
+    Pinned(const Pinned&)=delete;
+};
+struct Stream {
+    cudaStream_t s{};
+    Stream(){ CUDA(cudaStreamCreateWithFlags(&s,cudaStreamNonBlocking)); }
+    ~Stream(){ cudaStreamSynchronize(s); cudaStreamDestroy(s); }
+    Stream(const Stream&)=delete;
+};
+struct Event {
+    cudaEvent_t e{};
+    Event(){ CUDA(cudaEventCreate(&e)); }
+    ~Event(){ cudaEventDestroy(e); }
+    Event(const Event&)=delete;
+    void record(const Stream& s){ CUDA(cudaEventRecord(e,s.s)); }
+};
+double elapsed(const Event& a,const Event& b) {
+    float ms{}; CUDA(cudaEventElapsedTime(&ms,a.e,b.e)); return ms;
+}
+// The interior Z range is implicit: local plane zero and the last local plane are read-only halos.
+// The XY faces in core planes are copied verbatim so D2H may safely copy whole planes.
+__global__ void update_cuda(const float* in,float* out,int nx,int ny,int nz,std::size_t p,std::size_t n) {
+    const auto xi=static_cast<unsigned long long>(blockIdx.x)*blockDim.x+threadIdx.x;
+    const auto yi=static_cast<unsigned long long>(blockIdx.y)*blockDim.y+threadIdx.y;
+    if(xi>=static_cast<unsigned>(nx)||yi>=static_cast<unsigned>(ny))return;
+    const auto x=static_cast<std::size_t>(xi),y=static_cast<std::size_t>(yi);
+    const float* u=in; const float* v=in+n;
+    for(unsigned long long z=static_cast<unsigned long long>(blockIdx.z)+1;z<static_cast<unsigned>(nz-1);z+=gridDim.z) {
+        const std::size_t i=static_cast<std::size_t>(z)*p+y*nx+x;
+        const float a=u[i],b=v[i];
+        if(x==0||x==static_cast<unsigned>(nx-1)||y==0||y==static_cast<unsigned>(ny-1)) {
+            out[i]=a;out[i+n]=b;continue;
+        }
+        const float q=a*b*b;
+        const float lu=(u[i-1]+u[i+1]-2.f*a)+(u[i-nx]+u[i+nx]-2.f*a)+(u[i-p]+u[i+p]-2.f*a);
+        const float lv=(v[i-1]+v[i+1]-2.f*b)+(v[i-nx]+v[i+nx]-2.f*b)+(v[i-p]+v[i+p]-2.f*b);
+        out[i]=a+(.16f*lu+(.035f*(1.f-a)-q));
+        out[i+n]=b+(.08f*lv+(q-(.035f+.062f)*b));
+    }
+}
+void launch(const float* in,float* out,Shape s,const Stream& stream) {
+    const auto yblocks=(static_cast<unsigned>(s.ny)+3)/4;
+    if(yblocks>65535)throw std::runtime_error("NY exceeds CUDA grid limit for this kernel");
+    const dim3 blocks((static_cast<unsigned>(s.nx)+31)/32,yblocks,
+                      std::min(static_cast<unsigned>(s.nz-2),65535u));
+    update_cuda<<<blocks,dim3(32,4),0,stream.s>>>(in,out,s.nx,s.ny,s.nz,plane(s),volume(s));
+    CUDA(cudaGetLastError());
+}
+Result resident(Shape s,std::vector<float>& state) {
+    const std::size_t count=state.size(),bytes=count*sizeof(float);
+    Device a(count),b(count);
+    Event begin,end;
+    Stream st;
+    CUDA(cudaMemcpyAsync(a.p,state.data(),bytes,cudaMemcpyHostToDevice,st.s));
+    CUDA(cudaMemcpyAsync(b.p,a.p,bytes,cudaMemcpyDeviceToDevice,st.s));
+    CUDA(cudaStreamSynchronize(st.s));
+    auto* in=a.p; auto* out=b.p;
+    Result r;
+    const auto start=Clock::now();
+    begin.record(st);
+    for(int j=0;j<s.steps;++j){ launch(in,out,s,st); std::swap(in,out); }
+    end.record(st);
+    CUDA(cudaStreamSynchronize(st.s));
+    r.ms=since(start);r.kernel=elapsed(begin,end);
+    r.gpu_plane_updates=static_cast<long long>(s.nz-2)*s.steps;
+    CUDA(cudaMemcpy(state.data(),in,bytes,cudaMemcpyDeviceToHost));
+    return r;
+}
+}
+Result solve_cuda(Shape s,const std::string& mode,std::vector<float>& state,int fixed) {
+    if(s.steps==0) return {};
+    CUDA(cudaFree(nullptr));  // keep CUDA context creation outside solver timing
+    if(mode=="gpu")return resident(s,state);
+    if(s.nz<4)throw std::runtime_error("Hybrid requires at least two interior Z planes (NZ >= 4)");
+    const bool adaptive=mode=="hybrid-adaptive";
+    if(fixed>s.nz-3)throw std::runtime_error("PPFP_CPU_PLANES must leave at least one interior GPU plane");
+    const std::size_t p=plane(s),n=volume(s);
+    const std::size_t max_local=p*(s.nz-(adaptive?1:std::max(1,fixed==0?(s.nz-2)/4:fixed)));
+    auto next=state;
+    Device a(2*max_local),b(2*max_local);
+    Pinned staging(2*max_local);
+    Event e0,e1,e2,e3;
+    Stream st;
+    Result r;
+    // Initial rates are deliberately priors, not 5090 measurements. Update them from actual Hybrid steps.
+    Rates rates{2.5e6,35e6,12e6,12e6,0};
+    const auto begin=Clock::now();
+    auto select_start=Clock::now();
+    int k=adaptive?choose_cpu_planes(s,rates):(fixed?fixed:std::max(1,(s.nz-2)/4));
+    r.select+=since(select_start);r.first=k;
+    const double points_plane=static_cast<double>(s.nx-2)*(s.ny-2);
+    for(int step=0;step<s.steps;++step) {
+        const int g=s.nz-2-k;  // CPU [1,k+1); GPU [k+1,nz-1)
+        const Shape local{s.nx,s.ny,g+2,1};
+        const std::size_t m=volume(local);
+        const std::size_t field_bytes=m*sizeof(float),core_bytes=p*g*sizeof(float);
+        auto tick=Clock::now();
+        // Host U and V each have global stride n; the two packed device fields have local stride m.
+        std::memcpy(staging.p,state.data()+p*k,field_bytes);
+        std::memcpy(staging.p+m,state.data()+n+p*k,field_bytes);
+        const double pack_ms=since(tick); r.pack+=pack_ms;
+        e0.record(st);
+        CUDA(cudaMemcpyAsync(a.p,staging.p,2*field_bytes,cudaMemcpyHostToDevice,st.s));
+        e1.record(st); launch(a.p,b.p,local,st); e2.record(st);
+        CUDA(cudaMemcpyAsync(staging.p+p,b.p+p,core_bytes,cudaMemcpyDeviceToHost,st.s));
+        CUDA(cudaMemcpyAsync(staging.p+m+p,b.p+m+p,core_bytes,cudaMemcpyDeviceToHost,st.s));
+        e3.record(st);
+
+        tick=Clock::now(); cpu_step(s,state.data(),next.data(),1,k+1);
+        const double cpu_ms=since(tick); r.cpu+=cpu_ms;
+        tick=Clock::now(); CUDA(cudaStreamSynchronize(st.s)); r.wait+=since(tick);
+        const double h2d=elapsed(e0,e1),kernel=elapsed(e1,e2),d2h=elapsed(e2,e3);
+        r.h2d+=h2d;r.kernel+=kernel;r.d2h+=d2h;
+        tick=Clock::now();
+        std::memcpy(next.data()+p*(k+1),staging.p+p,core_bytes);
+        std::memcpy(next.data()+n+p*(k+1),staging.p+m+p,core_bytes);
+        state.swap(next);
+        const double commit_ms=since(tick);r.commit+=commit_ms;
+        r.last=k;
+        r.cpu_plane_updates+=k;r.gpu_plane_updates+=g;
+
+        if(adaptive&&step+1<s.steps) {
+            tick=Clock::now();
+            // Effective rates include serial host staging. First two observations adapt quickly,
+            // later steps smooth transient launch and contention noise.
+            const double alpha=step==0?1.0:(step==1?.5:.25);
+            auto fit=[&](double& rate,double items,double ms){
+                if(ms>0)rate=(1.-alpha)*rate+alpha*(items/ms);
+            };
+            fit(rates.cpu_points_ms,points_plane*k,cpu_ms);
+            fit(rates.gpu_points_ms,points_plane*g,kernel);
+            fit(rates.h2d_bytes_ms,2.*field_bytes,pack_ms+h2d);
+            fit(rates.d2h_bytes_ms,2.*core_bytes,d2h+commit_ms);
+            const int candidate=choose_cpu_planes(s,rates);
+            const auto previous=split_cost_per_step(s,rates,k), proposed=split_cost_per_step(s,rates,candidate);
+            if(candidate!=k&&std::max(proposed.cpu_ms,proposed.gpu_ms)<.98L*std::max(previous.cpu_ms,previous.gpu_ms)) {
+                k=candidate;++r.changes;
+            }
+            r.select+=since(tick);
+        }
+    }
+    r.ms=since(begin);
+    return r;
+}
+}

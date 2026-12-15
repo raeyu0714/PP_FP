@@ -1,0 +1,119 @@
+#include "solver.hpp"
+#include <algorithm>
+#include <charconv>
+#include <fstream>
+#include <iomanip>
+#include <iostream>
+#include <limits>
+#include <stdexcept>
+#include <cstdlib>
+#include <cstring>
+#include <cstdint>
+#ifdef PPFP_UPSTREAM_CPU
+#include "stencil_cpu.hpp"
+#endif
+namespace pp {
+template<class T> inline void update(const T* u,const T* v,T* a,T* b,std::size_t i,std::size_t x,std::size_t xy) {
+    const T uc=u[i],vc=v[i],q=uc*vc*vc;
+    const T lapu=(u[i-1]+u[i+1]-T(2)*uc)+(u[i-x]+u[i+x]-T(2)*uc)+(u[i-xy]+u[i+xy]-T(2)*uc);
+    const T lapv=(v[i-1]+v[i+1]-T(2)*vc)+(v[i-x]+v[i+x]-T(2)*vc)+(v[i-xy]+v[i+xy]-T(2)*vc);
+    a[i]=uc+(T(.16)*lapu+(T(.035)*(T(1)-uc)-q));
+    b[i]=vc+(T(.08)*lapv+(q-(T(.035)+T(.062))*vc));
+}
+void cpu_step(Shape s,const float* in,float* out,int lo,int hi) {
+    auto p=plane(s),n=volume(s);
+#ifdef PPFP_UPSTREAM_CPU
+    stencil_cpu::step_gray_scott_cpu(in,in+n,out,out+n,s.nx,s.ny,s.nz,lo,hi,.16f,.08f,1.f,.035f,.062f);
+#else
+    #pragma omp parallel for collapse(2) schedule(static) if(static_cast<std::size_t>(hi-lo)*p>=32768)
+    for(int z=lo;z<hi;++z)
+      for(int y=1;y<s.ny-1;++y) {
+        const auto start=std::size_t(z)*p+std::size_t(y)*s.nx;
+        #pragma omp simd
+        for(int x=1;x<s.nx-1;++x) update(in,in+n,out,out+n,start+x,s.nx,p);
+      }
+#endif
+}
+static void ref_step(Shape s,const double* in,double* out) {
+    const auto p=plane(s),n=volume(s);
+    // A distinct accumulation order from the FP32 kernel.
+    #pragma omp parallel for collapse(2) schedule(static) if(n>=32768)
+    for(int z=1;z<s.nz-1;++z)
+      for(int y=1;y<s.ny-1;++y) for(int x=1;x<s.nx-1;++x) {
+        const auto i=std::size_t(z)*p+std::size_t(y)*s.nx+x;
+        auto lap=[&](const double* a) {
+            return a[i-1]+a[i+1]+a[i-s.nx]+a[i+s.nx]+a[i-p]+a[i+p]-6.0*a[i];
+        };
+        const auto* v=in+n;
+        const double q=in[i]*v[i]*v[i];
+        out[i]=in[i]+.16*lap(in)-q+.035*(1.-in[i]);
+        out[i+n]=v[i]+.08*lap(v)+q-(.035+.062)*v[i];
+      }
+}
+#ifndef PPFP_CUDA
+Result solve_cuda(Shape,const std::string&,std::vector<float>&,int) {
+    throw std::runtime_error("This executable was built without CUDA.");
+}
+#endif
+}
+static int integer(const char* text,int min) {
+    int value=0;
+    const char* end=text+std::strlen(text);
+    const auto result=std::from_chars(text,end,value);
+    if(result.ec!=std::errc{}||result.ptr!=end||value<min) throw std::runtime_error("invalid integer argument");
+    return value;
+}
+template<class T> static void save(const char* name,const std::vector<T>& data) {
+    std::ofstream out(name,std::ios::binary);
+    if(!out.write(reinterpret_cast<const char*>(data.data()),static_cast<std::streamsize>(data.size()*sizeof(T))))
+        throw std::runtime_error("cannot write output");
+}
+int main(int argc,char** argv) try {
+    using namespace pp;
+    if(argc!=8) throw std::runtime_error("usage: ppfp cpu|gpu|hybrid-fixed|hybrid-adaptive|reference NX NY NZ STEPS INPUT OUTPUT");
+    const std::string mode=argv[1];
+    if(mode!="cpu"&&mode!="reference"&&mode!="gpu"&&mode!="hybrid-fixed"&&mode!="hybrid-adaptive")
+        throw std::runtime_error("unknown mode");
+    const Shape s{integer(argv[2],3),integer(argv[3],3),integer(argv[4],3),integer(argv[5],0)};
+    const auto limit=std::size_t(std::numeric_limits<std::streamsize>::max())/(2*sizeof(double));
+    if(std::size_t(s.nx)>limit/std::size_t(s.ny)/std::size_t(s.nz)) throw std::runtime_error("grid too large");
+    const auto n=volume(s);
+    const auto bytes=static_cast<std::streamsize>(2*n*sizeof(float));
+    std::ifstream input(argv[6],std::ios::binary|std::ios::ate);
+    if(input.tellg()!=bytes) throw std::runtime_error("input missing or size does not match grid");
+    std::vector<float> state(2*n);
+    if(!input.seekg(0).read(reinterpret_cast<char*>(state.data()),bytes)) throw std::runtime_error("input read failed");
+    Result r;
+    if(mode=="reference") {
+        std::vector<double> a(state.begin(),state.end()),b=a;
+        const auto start=Clock::now();
+        for(int i=0;i<s.steps;++i) { ref_step(s,a.data(),b.data()); a.swap(b); }
+        r.ms=since(start);
+        save(argv[7],a);
+    } else {
+        if(mode=="cpu") {
+            auto next=state;
+            const auto start=Clock::now();
+            for(int i=0;i<s.steps;++i) { cpu_step(s,state.data(),next.data(),1,s.nz-1); state.swap(next); }
+            r.ms=r.cpu=since(start);
+            r.cpu_plane_updates=static_cast<long long>(s.nz-2)*s.steps;
+        } else {
+            int fixed=0;
+            if(mode=="hybrid-fixed")
+                if(const char* e=std::getenv("PPFP_CPU_PLANES")) fixed=integer(e,1);
+            r=solve_cuda(s,mode,state,fixed);
+        }
+        save(argv[7],state);
+    }
+    std::cout<<std::fixed<<std::setprecision(8)
+             <<"TIME_MS="<<std::max(r.ms,.00000001)<<'\n'
+             <<"CPU_MS="<<r.cpu<<"\nPACK_MS="<<r.pack<<"\nH2D_MS="<<r.h2d
+             <<"\nKERNEL_MS="<<r.kernel<<"\nD2H_MS="<<r.d2h<<"\nWAIT_MS="<<r.wait
+             <<"\nCOMMIT_MS="<<r.commit<<"\nSELECT_MS="<<r.select
+             <<"\nCPU_PLANES_FIRST="<<r.first<<"\nCPU_PLANES_LAST="<<r.last<<"\nCUT_CHANGES="<<r.changes
+             <<"\nCPU_PLANE_UPDATES="<<r.cpu_plane_updates<<"\nGPU_PLANE_UPDATES="<<r.gpu_plane_updates<<'\n';
+    return 0;
+} catch(const std::exception& e) {
+    std::cerr<<"ppfp: "<<e.what()<<'\n';
+    return 1;
+}

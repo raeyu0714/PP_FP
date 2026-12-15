@@ -1,3 +1,42 @@
-# PP_FP
+# PP_FP: Gray–Scott CPU/GPU cooperation
 
-Gray–Scott CPU/GPU cooperation and benchmark.
+Self-contained 3D, two-field S7 stencil and a common benchmark. Compares OpenMP CPU-only, CUDA-resident GPU-only, and genuine CPU+GPU Z-slab cooperation with either a fixed or an input-aware split. Hybrid T=1 is the integration baseline, not a claim of speedup over a resident GPU.
+
+## Run on an RTX 5090
+
+Use a CUDA toolkit that supports `sm_120` (e.g. CUDA 13.3), CMake 3.18+ with CUDA architecture support for your toolchain, a C++17 compiler, OpenMP, and Python 3. NumPy is optional for smoke but recommended for large cases. Set the thread count to the CPU allocation, not the node total.
+
+```bash
+export OMP_NUM_THREADS=4 OMP_PROC_BIND=close OMP_PLACES=cores  # change 4 to your actual allocation
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CUDA_ARCHITECTURES=120
+cmake --build build -j
+ctest --test-dir build --output-on-failure
+python3 benchmark/run.py --exe ./build/ppfp --suite smoke --repeat 1 --warmup 0 --csv results/smoke.csv
+python3 benchmark/run.py --exe ./build/ppfp --suite perf --repeat 5 --warmup 1 --csv results/perf.csv
+```
+
+Add `--case R14` to the perf command for a quick first measurement. The full perf preset runs R14 (256³) and A01/A05 (1024×1024×32 and 1024×32×1024), all 10 steps. `--cpu-planes N` sets the fixed split for the benchmark; otherwise it uses two CPU planes for smoke and roughly 1/8 of interior planes for perf. Keep that ratio fixed when comparing fixed and adaptive modes on held-out inputs. Run inside your GPU allocation; these commands do not submit any jobs.
+
+On a CPU-only host:
+
+```bash
+cmake -S . -B build-cpu -DPPFP_CUDA=OFF -DCMAKE_BUILD_TYPE=Release
+cmake --build build-cpu -j
+ctest --test-dir build-cpu --output-on-failure
+python3 benchmark/run.py --exe ./build-cpu/ppfp --suite smoke --modes cpu --repeat 1 --warmup 0
+```
+
+## Design and timing
+
+- Input and output are binary X-fast arrays: all U, then all V. Input and solver output are FP32; the independent reference outputs FP64. The benchmark verifies both fields, physical faces, and a bidirectional seam check. Inputs are deterministic; do not compare absolute times to upstream results unless the inputs, timing scope, and backend are matched.
+- The CPU computes planes `[1,k+1)`. The GPU computes `[k+1,NZ-1)` from a packed slab with a one-plane halo at each end. Upload, CUDA kernel, and download use a nonblocking CUDA stream and pinned staging. The CPU starts after enqueue, reads the same old generation, and writes its disjoint part. The host waits for the stream and commits the GPU core before swapping. Hybrid needs at least two interior Z planes for nonzero steps.
+- Adaptive keeps GPU and CPU both active. It estimates CPU math time versus GPU compute plus transfer time from the shape and split, and minimizes the slower side. First-step seed rates are priors. Later steps fit bandwidth and throughput from real steps and change the cut only when the model predicts at least a 2% gain. There are no extra calibration timesteps. The number of time steps determines how much opportunity there is to update the model, not the first cut. With T=1 the stationary per-step cost would scale equally with step count.
+- `TIME_MS` is solver wall time. For Hybrid it includes staging pack, parallel CPU/GPU work, the wait, commit, and the selector. For GPU-only, one-time upload/download is outside the solve loop. All modes exclude file I/O and one-time allocations; the runner also records process wall time. CPU, kernel, H2D, D2H, wait, pack and commit metrics are component sums and must not be added to recover elapsed time. CUDA event totals need not equal CPU wall time.
+- For a fair fixed/adaptive comparison both call the same CPU and GPU kernels. GPU-only uses the matching one-step CUDA kernel with resident buffers. This resident baseline is **not** the upstream multi-step Trim/dispatcher. Report the upstream optimized resident baseline separately if comparing against it.
+- The default CPU kernel is bundled and works without pulling teammate code. To benchmark with the existing optimized CPU API in both CPU and Hybrid modes, check out [the pinned CPU branch revision](https://github.com/yuhsuncheng5-tech/stencil3d/tree/3d9ff171b470b0e744957801ec2591e92e83543a) in a separate directory and add `-DPPFP_UPSTREAM_CPU=/absolute/path/to/stencil3d-cpu -DSTENCIL_ENABLE_CUDA=OFF` to this project's configure command while leaving `PPFP_CUDA=ON`. Record which CPU backend was used. Neither the teammate repository nor its measurement logs are bundled.
+- Upstream numerical specification: [Stencil3D](https://github.com/yuhsuncheng5-tech/stencil3d/blob/7ab53f4d3a2091288dce31392558433c0be62e86/SPEC.md).
+
+Direct CLI:
+```text
+ppfp cpu|gpu|hybrid-fixed|hybrid-adaptive|reference NX NY NZ STEPS input.bin output.bin
+```

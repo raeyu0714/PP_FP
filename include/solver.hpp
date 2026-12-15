@@ -1,0 +1,21 @@
+#pragma once
+#include "scheduler.hpp"
+#include <chrono>
+#include <cstddef>
+#include <vector>
+#include <string>
+namespace pp {
+using Clock=std::chrono::steady_clock;
+inline double since(Clock::time_point t) {
+    return std::chrono::duration<double,std::milli>(Clock::now()-t).count();
+}
+inline std::size_t plane(Shape s) { return std::size_t(s.nx)*s.ny; }
+inline std::size_t volume(Shape s) { return plane(s)*s.nz; }
+void cpu_step(Shape s, const float* in, float* out, int lo, int hi);
+struct Result {
+    double ms=0, pack=0, h2d=0, kernel=0, d2h=0, cpu=0, wait=0, commit=0, select=0;
+    int first=0,last=0,changes=0;
+    long long cpu_plane_updates=0,gpu_plane_updates=0;
+};
+Result solve_cuda(Shape s,const std::string& mode,std::vector<float>& state,int fixed);
+}
