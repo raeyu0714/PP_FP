@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Use bash scripts/bench.sh team [smoke|quick|large|physical|ten].
+# Use bash scripts/bench.sh team [smoke|quick|large|physical|ten|report].
 set -euo pipefail
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
 cd "$root"
@@ -27,26 +27,45 @@ stage() {
 }
 if [[ ${1:-} != --inside ]]; then
   suite=${1:-quick}
-  [[ $# -le 1 && $suite =~ ^(smoke|quick|large|physical|ten)$ ]] || { echo 'Usage: bash scripts/bench.sh team [smoke|quick|large|physical|ten]' >&2; exit 2; }
+  usage() {
+    echo 'Usage: bash scripts/bench.sh team [smoke|quick|large|physical|ten|report [cal|fit|edge|edge73|over|all]]' >&2
+    exit 2
+  }
+  [[ $# -le 2 && $suite =~ ^(smoke|quick|large|physical|ten|report)$ ]] || usage
+  [[ $# -le 1 || $suite == report ]] || usage
   cpus=${CPUS:-2}
   [[ $cpus =~ ^[1-9][0-9]*$ ]] || exit 2
   mkdir -p results
-  if [[ $suite == ten ]]; then
-    allocations=${TEAM_ALLOCATIONS:-2}
+  if [[ $suite == ten || $suite == report ]]; then
+    if [[ $suite == report ]]; then
+      allocations=${TEAM_ALLOCATIONS:-1}
+      case ${2:-cal} in
+        cal) cases=(fit edge) ;;
+        all) cases=(fit edge over) ;;
+        fit|edge|edge73|over) cases=("$2") ;;
+        *) usage ;;
+      esac
+    else
+      allocations=${TEAM_ALLOCATIONS:-2}
+      cases=("")
+    fi
     [[ $allocations =~ ^[1-5]$ ]] || { echo 'TEAM_ALLOCATIONS must be 1..5' >&2; exit 2; }
     [[ ${TEAM_PLAN_ONLY:-0} != 1 ]] || allocations=1
-    [[ $cpus == 2 ]] || { echo 'team ten requires exactly CPUS=2 to match the two-step control' >&2; exit 2; }
+    [[ $cpus == 2 ]] || { echo "team $suite requires exactly CPUS=2 to match the controls" >&2; exit 2; }
     stage "$cpu" "${PPFP_UPSTREAM_CPU:-}" PPFP_UPSTREAM_CPU
     stage "$gpu" "${PPFP_UPSTREAM_GPU:-}" PPFP_UPSTREAM_GPU
-    for (( i=0; i<allocations; ++i )); do
-      out=$(mktemp -d "$root/results/$(date +%Y%m%d_%H%M%S)_team_ten_p$((i+1))_XXXXXX")
-      echo "Logs ($((i+1))/$allocations): $out"
-      rc=0
-      srun -p "${PARTITION:-nvidia}" -N1 -n1 -c 2 --gres=gpu:nvidia:1 --mem="${TEAM_MEM:-96G}" \
-        -t 00:05:00 bash -l "$root/scripts/team.sh" --inside ten "$out" "$i" \
-        2>&1 | tee "$out/srun.log" || rc=$?
-      printf '%s\n' "$rc" > "$out/run.exit"
-      (( rc == 0 )) || exit "$rc"
+    for dataset in "${cases[@]}"; do
+      for (( i=0; i<allocations; ++i )); do
+        tag=$suite${dataset:+_$dataset}
+        out=$(mktemp -d "$root/results/$(date +%Y%m%d_%H%M%S)_team_${tag}_p$((i+1))_XXXXXX")
+        echo "Logs ($tag $((i+1))/$allocations): $out"
+        rc=0
+        srun -p "${PARTITION:-nvidia}" -N1 -n1 -c 2 --gres=gpu:nvidia:1 --mem="${TEAM_MEM:-96G}" \
+          -t 00:05:00 bash -l "$root/scripts/team.sh" --inside "$suite" "$out" "$i" "$dataset" \
+          2>&1 | tee "$out/srun.log" || rc=$?
+        printf '%s\n' "$rc" > "$out/run.exit"
+        (( rc == 0 )) || exit "$rc"
+      done
     done
     exit 0
   fi
@@ -93,10 +112,12 @@ build="$root/build-gpu4/team-$SLURM_JOB_ID"
   cmake --build "$build" -j "$OMP_NUM_THREADS"
   ctest --test-dir "$build" --output-on-failure
 } 2>&1 | tee "$out/build.log"
-if [[ $suite == ten ]]; then
-  python3 -u benchmark/team_sweep.py --exe "$build/ppfp" --out "$out" --suite ten \
+if [[ $suite == ten || $suite == report ]]; then
+  dataset_args=()
+  if [[ $suite == report ]]; then dataset_args=(--report-case "${5:?missing report dataset}"); fi
+  python3 -u benchmark/team_sweep.py --exe "$build/ppfp" --out "$out" --suite "$suite" \
     --scratch "${TEAM_SCRATCH:-/tmp}" --repeat 1 --timeout "${CASE_TIMEOUT:-200}" \
-    --pair-index "${4:-0}" 2>&1 | tee "$out/team.log"
+    --pair-index "${4:-0}" "${dataset_args[@]}" 2>&1 | tee "$out/team.log"
   exit 0
 fi
 python3 -u benchmark/team_sweep.py --exe "$build/ppfp" --out "$out" --suite "$suite" \

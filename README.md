@@ -132,6 +132,41 @@ provides phase timers. Read total ready time and loop time separately; their
 difference is not pure transfer time. This preset ignores `TEAM_STEPS`,
 `TEAM_Z`, `TRIALS`, and `WALLTIME` to keep the protocol fixed.
 
+### Fixed report datasets: calibrate, then validate
+
+```bash
+CPUS=2 bash scripts/bench.sh team report              # FIT30 and EDGE31 only
+CPUS=2 TEAM_ALLOCATIONS=3 bash scripts/bench.sh team report edge
+CPUS=2 bash scripts/bench.sh team report over         # held out until the rule is fixed
+```
+
+| Command suffix | Dataset | FP32 working set | Role | CPU Z planes | GPU-only reference |
+| --- | --- | ---: | --- | ---: | --- |
+| `fit` | FIT30, 1024×1024×1935 | 30.234 GiB | Fits; negative control | 1 | Resident |
+| `edge` | EDGE31, 1024×1024×2007 | 31.359 GiB | Just physically over the original device's runtime-reported total; calibration | 65 | Resident-tail |
+| `edge73` | EDGE31, same input | 31.359 GiB | Optional cut sensitivity, calibration only | 73 | Resident-tail |
+| `over` | OVER34, 1024×1024×2176 | 34 GiB | Larger physical overflow; held out | 234 | Resident-tail |
+
+All cases use 10 steps, T=2 in both modes, a 32,598,130,688-byte device
+buffer cap (1,943 Z-plane equivalents), two CPU threads, and the same
+deterministic input generator as `team ten`. The test derives the minimum
+hybrid cut from the cap; `edge73` explicitly adds eight planes. It does not
+choose a winner or tune on the held-out input. Freeze the mode/cut rule using
+FIT30/EDGE31 before measuring OVER34. This is the fixed benchmark for designing
+and testing that rule, not the final adaptive solver. `report all` is available
+for later re-runs without `edge73`.
+
+Each dataset requests an independent five-minute, 96 GiB job with one
+warm-up and one scored pair. Use `TEAM_ALLOCATIONS` (1–5, default 1 per dataset)
+to repeat; the order alternates. Each job runs the small full-FP64 smoke gate,
+checks live capacity class, a 256 MiB device reserve and RAM/scratch, then uses
+sampled FP64 on the large data. A wrong class or insufficient memory stops before
+the large input is written; completed results stay in `results/*_team_report_*/`.
+Use `TEAM_PLAN_ONLY=1` to see its plan without a large run, and `TEAM_SCRATCH` to
+override `/tmp`. Keep the measured ready, loop, and process wall scopes separate;
+the result compares these fixed T=2 implementations, not every possible GPU-only
+implementation. Existing `team ten` and its output format remain unchanged.
+
 ## GPU4: submit like PP-HW4
 
 From the PP_FP checkout on the GPU4 login node:

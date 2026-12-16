@@ -147,7 +147,7 @@ def summarize(name, rows, eligible, trials):
     return candidate
 
 
-def measure(a, writer, file, tmp, name, dims, depth, cut, t, smoke=False, large=False, estimate=None, fixed_protocol=False):
+def measure(a, writer, file, tmp, name, dims, depth, cut, t, smoke=False, large=False, estimate=None, fixed_protocol=False, report=None):
     x, y, z, steps = dims
     per_z = 16*x*y
     cap = per_z*depth
@@ -162,7 +162,7 @@ def measure(a, writer, file, tmp, name, dims, depth, cut, t, smoke=False, large=
         env.pop(key, None)
     if not large:
         run(a.exe, "reference", dims, src, ref, env, a.timeout)
-    if smoke:
+    if smoke or report is not None:
         env["PPFP_TEAM_T"] = str(t)
     modes = [GPU if z <= depth else TAIL, HYB]
     eligible = modes[:1]
@@ -217,7 +217,11 @@ def measure(a, writer, file, tmp, name, dims, depth, cut, t, smoke=False, large=
             if fixed_protocol:
                 if int(m["TEAM_T"]) != t:
                     raise RuntimeError(f"{mode} fell back from T={t}: do not compare this run")
-                check_ten_capacity(int(m["CUDA_FREE_BYTES"]), int(m["CUDA_TOTAL_BYTES"]))
+                free, total = int(m["CUDA_FREE_BYTES"]), int(m["CUDA_TOTAL_BYTES"])
+                if report is not None:
+                    check_report_capacity(report, free, total)
+                else:
+                    check_ten_capacity(free, total)
             if mode == GPU and steps:
                 safe, total = int(m["CUDA_FREE_BYTES"]), int(m["CUDA_TOTAL_BYTES"])
             if large:
@@ -262,8 +266,9 @@ def measure(a, writer, file, tmp, name, dims, depth, cut, t, smoke=False, large=
                 setup, gather = float(m["TEAM_SETUP_MS"]), float(m["TEAM_GATHER_MS"])
                 print(f"{r['mode']} setup={setup:.3f} ms gather={gather:.3f} ms "
                       f"other non-loop={extra-setup-gather:.3f} ms")
-        ratio = by_mode[TAIL]["ready_ms"]/by_mode[HYB]["ready_ms"]
-        print(f"One scored pair: {TAIL}/{HYB} READY_MS={ratio:.4f}x; "
+        gpu = eligible[0]
+        ratio = by_mode[gpu]["ready_ms"]/by_mode[HYB]["ready_ms"]
+        print(f"One scored pair: {gpu}/{HYB} READY_MS={ratio:.4f}x; "
               "report this as a screen, not an independently reproduced speedup.")
         return False
     return summarize(name, rows, eligible, trials)
@@ -357,6 +362,55 @@ def ten_run(a, writer, f, tmp, free, total):
             TEN_CUT, TEN_DEPTH, large=True, fixed_protocol=True)
 
 
+REPORT_CASES = {
+    "fit": ("FIT30", 1935, "calibration-control", 0, False),
+    "edge": ("EDGE31", 2007, "calibration", 0, True),
+    "edge73": ("EDGE31-K73", 2007, "calibration-sensitivity", 8, True),
+    "over": ("OVER34", 2176, "held-out", 0, True),
+}
+
+
+def report_plan(case):
+    name, z, role, extra_cut, overflow = REPORT_CASES[case]
+    nx, ny, _, steps = TEN_DIMS
+    planes = TEN_CAP // (16*nx*ny)
+    k_min = max(1, z - planes + TEN_DEPTH - 1)
+    return dict(case=name, nx=nx, ny=ny, nz=z, steps=steps, role=role, overflow=overflow,
+                eligible_gpu=TAIL if overflow else GPU, team_t=TEN_DEPTH, min_cpu_planes=k_min,
+                cpu_planes=k_min+extra_cut, cap_bytes=planes*16*nx*ny, cap_planes=planes,
+                layout_bytes=16*nx*ny*z, headroom_bytes=TEN_HEADROOM)
+
+
+def check_report_capacity(plan, free, total):
+    name, needed = plan["case"], plan["layout_bytes"]
+    if not 0 < free <= total:
+        raise RuntimeError(f"{name}: invalid CUDA memory observation free={free} total={total}")
+    if (needed > total) != plan["overflow"]:
+        raise RuntimeError(f"{name}: required physical class changed; layout={needed}, CUDA total={total}")
+    cap, reserve = plan["cap_bytes"], plan["headroom_bytes"]
+    if free < cap + reserve:
+        raise RuntimeError(f"{name}: fixed cap={cap} plus {reserve} reserve unavailable: free={free}; "
+                           "retry on an idle GPU, do not lower the cap")
+
+
+def report_run(a, writer, f, tmp, free, total):
+    plan = report_plan(a.report_case)
+    check_report_capacity(plan, free, total)
+    plan.update(observed_free_bytes=free, reported_total_bytes=total, pair_index=a.pair_index,
+                warmup_pairs=1, scored_pairs=1, validation="SAMPLE_FP64",
+                protocol="preregistered fixed T=2 pair, not a deployed adaptive scheduler")
+    (a.out / "report-plan.json").write_text(json.dumps(plan, indent=2) + "\n")
+    dims = tuple(plan[key] for key in ("nx", "ny", "nz", "steps"))
+    print(f"{plan['case']} ({plan['role']}): {dims}, fixed cap={plan['cap_bytes']}, "
+          f"T=2, CPU k={plan['cpu_planes']}, GPU={plan['eligible_gpu']}; pair {a.pair_index+1}")
+    if os.getenv("TEAM_PLAN_ONLY") == "1":
+        print("Stopped after live plan; no large input or measured trials.")
+        return
+    preflight(a.scratch, plan["layout_bytes"], large=True)
+    measure(a, writer, f, tmp, plan["case"], dims, plan["cap_planes"], plan["cpu_planes"],
+            plan["team_t"], large=True, fixed_protocol=True, report=plan)
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--exe", type=Path, required=True)
@@ -364,13 +418,16 @@ def main():
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--repeat", type=int, default=5)
     p.add_argument("--timeout", type=int, default=600)
-    p.add_argument("--suite", choices=("smoke", "quick", "large", "physical", "ten"), default="quick")
+    p.add_argument("--suite", choices=("smoke", "quick", "large", "physical", "ten", "report"), default="quick")
     p.add_argument("--pair-index", type=int, default=0)
+    p.add_argument("--report-case", choices=REPORT_CASES)
     a = p.parse_args()
     if a.repeat < 1 or a.timeout < 1 or not a.scratch.is_dir():
         p.error("positive repeat/timeout and existing scratch directory required")
-    if a.suite == "ten" and (a.repeat != 1 or a.pair_index < 0):
-        p.error("the ten-step protocol requires one pair per allocation (--repeat 1)")
+    if a.suite in ("ten", "report") and (a.repeat != 1 or a.pair_index < 0):
+        p.error("the fixed protocol requires one pair per allocation (--repeat 1)")
+    if (a.suite == "report") != (a.report_case is not None):
+        p.error("provide --report-case exactly when using --suite report")
     a.exe = a.exe.resolve()
     a.out.mkdir(exist_ok=True, parents=True)
     fields = ("case nx ny nz steps mode trial target_t cap_bytes eligible_gpu cpu_planes ready_ms solver_ms "
@@ -392,6 +449,9 @@ def main():
         a.free = free
         print(f"Post-context free={free/MiB:.1f} MiB, total={total/MiB:.1f} MiB")
         if a.suite == "smoke":
+            return
+        if a.suite == "report":
+            report_run(a, writer, f, tmp, free, total)
             return
         if a.suite == "ten":
             ten_run(a, writer, f, tmp, free, total)
