@@ -1,0 +1,116 @@
+NumPy 2.5.5
+2026-12-16T14:56:21+00:00
+gpu4
+5c9bbda09171df8b073a546bdddf508f71dc84e7
+job=424836 cpus=2 suite=physical
+cpu=3d9ff171b470b0e744957801ec2591e92e83543a gpu=7ab53f4d3a2091288dce31392558433c0be62e86
+nvcc: NVIDIA (R) Cuda compiler driver
+Copyright (c) 2005-2026 NVIDIA Corporation
+Built on Tue_Jun_09_02:43:40_PM_PDT_2026
+Cuda compilation tools, release 13.3, V13.3.73
+Build cuda_13.3.r13.3/compiler.38244171_0
+Wed Dec 16 14:56:21 2026       
++-----------------------------------------------------------------------------------------+
+| NVIDIA-SMI 595.112.07             Driver Version: 595.112.07     CUDA Version: 13.2     |
++-----------------------------------------+------------------------+----------------------+
+| GPU  Name                 Persistence-M | Bus-Id          Disp.A | Volatile Uncorr. ECC |
+| Fan  Temp   Perf          Pwr:Usage/Cap |           Memory-Usage | GPU-Util  Compute M. |
+|                                         |                        |               MIG M. |
+|=========================================+========================+======================|
+|   0  NVIDIA GeForce RTX 5090        On  |   00000000:61:00.0 Off |                  N/A |
+|  0%   37C    P8              5W /  575W |       4MiB /  32607MiB |      0%      Default |
+|                                         |                        |                  N/A |
++-----------------------------------------+------------------------+----------------------+
+
++-----------------------------------------------------------------------------------------+
+| Processes:                                                                              |
+|  GPU   GI   CI              PID   Type   Process name                        GPU Memory |
+|        ID   ID                                                               Usage      |
+|=========================================================================================|
+|  No running processes found                                                             |
++-----------------------------------------------------------------------------------------+
+-- The CXX compiler identification is GNU 15.2.0
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/bin/c++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Found OpenMP_CXX: -fopenmp (found version "4.5")
+-- Found OpenMP: TRUE (found version "4.5")
+-- Found OpenMP_CXX: -fopenmp (found version "4.5")
+-- Found OpenMP_CXX: -fopenmp (found version "4.5")
+-- The CUDA compiler identification is NVIDIA 13.3.73 with host compiler GNU 15.2.0
+-- Detecting CUDA compiler ABI info
+-- Detecting CUDA compiler ABI info - done
+-- Check for working CUDA compiler: /usr/local/cuda-13.3/bin/nvcc - skipped
+-- Detecting CUDA compile features
+-- Detecting CUDA compile features - done
+-- Configuring done (2.9s)
+-- Generating done (0.0s)
+-- Build files have been written to: /home/pp26s108/pp-fp-runs/5c9bbda/build-gpu4/team-424836
+[ 22%] Building CXX object upstream-cpu/CMakeFiles/stencil_cpu.dir/src/cpu/cpu.cpp.o
+[ 22%] Building CXX object CMakeFiles/test_scheduler.dir/tests/scheduler_test.cpp.o
+[ 33%] Linking CXX executable test_scheduler
+[ 33%] Built target test_scheduler
+[ 44%] Building CXX object CMakeFiles/test_ooc.dir/tests/ooc_test.cpp.o
+[ 55%] Linking CXX executable test_ooc
+[ 55%] Built target test_ooc
+[ 66%] Linking CXX static library libstencil_cpu.a
+[ 66%] Built target stencil_cpu
+[ 88%] Building CUDA object CMakeFiles/ppfp.dir/src/cuda.cu.o
+[ 88%] Building CXX object CMakeFiles/ppfp.dir/src/main.cpp.o
+[100%] Linking CXX executable ppfp
+[100%] Built target ppfp
+Test project /home/pp26s108/pp-fp-runs/5c9bbda/build-gpu4/team-424836
+    Start 1: scheduler
+1/2 Test #1: scheduler ........................   Passed    0.00 sec
+    Start 2: ooc
+2/2 Test #2: ooc ..............................   Passed    0.00 sec
+
+100% tests passed, 0 tests failed out of 2
+
+Total Test time (real) =   0.01 sec
+zero T0 gpu-team-tail cap=0.00694275MiB k=0 ready/solve/process ms=0.001/0.000/232.380 FULL_FP64 H2D/D2H MiB=0.00/0.00 GPU/CPU ms=0.000/0.000
+zero T0 hybrid-team cap=0.00694275MiB k=4 ready/solve/process ms=0.001/0.000/209.558 FULL_FP64 H2D/D2H MiB=0.00/0.00 GPU/CPU ms=0.000/0.000
+zero T0 gpu-team cap=0.00694275MiB k=0 ready/solve/process ms=0.001/0.000/205.229 FULL_FP64 H2D/D2H MiB=0.00/0.00 GPU/CPU ms=0.000/0.000 above-budget anchor
+zero T- cpu cap=0.00694275MiB k=0 ready/solve/process ms=0.004/0.000/3.912 FULL_FP64 H2D/D2H MiB=0.00/0.00 GPU/CPU ms=0.000/0.000
+left T1 gpu-team-tail cap=0.00694275MiB k=0 ready/solve/process ms=2.625/0.518/206.506 FULL_FP64 H2D/D2H MiB=0.01/0.00 GPU/CPU ms=0.343/0.000
+left T1 hybrid-team cap=0.00694275MiB k=4 ready/solve/process ms=2.476/0.401/206.639 FULL_FP64 H2D/D2H MiB=0.00/0.00 GPU/CPU ms=0.288/0.101
+left T1 gpu-team cap=0.00694275MiB k=0 ready/solve/process ms=0.557/0.279/209.769 FULL_FP64 H2D/D2H MiB=0.00/0.00 GPU/CPU ms=0.272/0.000 above-budget anchor
+left T- cpu cap=0.00694275MiB k=0 ready/solve/process ms=0.098/0.094/4.673 FULL_FP64 H2D/D2H MiB=0.00/0.00 GPU/CPU ms=0.000/0.094
+right T1 gpu-team-tail cap=0.00694275MiB k=0 ready/solve/process ms=2.980/0.737/216.602 FULL_FP64 H2D/D2H MiB=0.02/0.01 GPU/CPU ms=0.392/0.000
+right T1 hybrid-team cap=0.00694275MiB k=4 ready/solve/process ms=2.497/0.421/208.349 FULL_FP64 H2D/D2H MiB=0.00/0.00 GPU/CPU ms=0.278/0.109
+right T1 gpu-team cap=0.00694275MiB k=0 ready/solve/process ms=0.555/0.290/204.071 FULL_FP64 H2D/D2H MiB=0.00/0.00 GPU/CPU ms=0.283/0.000 above-budget anchor
+right T- cpu cap=0.00694275MiB k=0 ready/solve/process ms=0.089/0.085/3.550 FULL_FP64 H2D/D2H MiB=0.00/0.00 GPU/CPU ms=0.000/0.085
+right T2 gpu-team-tail cap=0.00747681MiB k=0 ready/solve/process ms=2.583/0.439/206.143 FULL_FP64 H2D/D2H MiB=0.01/0.00 GPU/CPU ms=0.318/0.000
+right T2 hybrid-team cap=0.00747681MiB k=4 ready/solve/process ms=2.464/0.421/206.595 FULL_FP64 H2D/D2H MiB=0.00/0.00 GPU/CPU ms=0.289/0.123
+right T2 gpu-team cap=0.00747681MiB k=0 ready/solve/process ms=0.557/0.286/207.534 FULL_FP64 H2D/D2H MiB=0.00/0.00 GPU/CPU ms=0.279/0.000 above-budget anchor
+right T- cpu cap=0.00747681MiB k=0 ready/solve/process ms=0.099/0.093/3.691 FULL_FP64 H2D/D2H MiB=0.00/0.00 GPU/CPU ms=0.000/0.093
+odd T1 gpu-team-tail cap=0.0799408MiB k=0 ready/solve/process ms=3.926/1.792/211.729 FULL_FP64 H2D/D2H MiB=0.65/0.23 GPU/CPU ms=0.638/0.000
+odd T1 hybrid-team cap=0.0799408MiB k=4 ready/solve/process ms=2.669/0.581/209.675 FULL_FP64 H2D/D2H MiB=0.06/0.05 GPU/CPU ms=0.354/0.134
+odd T1 gpu-team cap=0.0799408MiB k=0 ready/solve/process ms=0.595/0.301/203.831 FULL_FP64 H2D/D2H MiB=0.05/0.05 GPU/CPU ms=0.295/0.000 above-budget anchor
+odd T- cpu cap=0.0799408MiB k=0 ready/solve/process ms=0.157/0.118/3.712 FULL_FP64 H2D/D2H MiB=0.00/0.00 GPU/CPU ms=0.000/0.118
+odd T2 gpu-team-tail cap=0.0860901MiB k=0 ready/solve/process ms=3.100/0.934/208.839 FULL_FP64 H2D/D2H MiB=0.33/0.14 GPU/CPU ms=0.489/0.000
+odd T2 hybrid-team cap=0.0860901MiB k=4 ready/solve/process ms=2.601/0.536/174.072 FULL_FP64 H2D/D2H MiB=0.06/0.05 GPU/CPU ms=0.350/0.132
+odd T2 gpu-team cap=0.0860901MiB k=0 ready/solve/process ms=0.611/0.328/205.431 FULL_FP64 H2D/D2H MiB=0.05/0.05 GPU/CPU ms=0.321/0.000 above-budget anchor
+odd T- cpu cap=0.0860901MiB k=0 ready/solve/process ms=0.165/0.134/4.924 FULL_FP64 H2D/D2H MiB=0.00/0.00 GPU/CPU ms=0.000/0.134
+even T1 gpu-team-tail cap=0.144196MiB k=0 ready/solve/process ms=4.681/2.432/207.781 FULL_FP64 H2D/D2H MiB=1.44/0.52 GPU/CPU ms=0.801/0.000
+even T1 hybrid-team cap=0.144196MiB k=4 ready/solve/process ms=2.869/0.692/208.711 FULL_FP64 H2D/D2H MiB=0.12/0.11 GPU/CPU ms=0.389/0.174
+even T1 gpu-team cap=0.144196MiB k=0 ready/solve/process ms=0.627/0.321/207.658 FULL_FP64 H2D/D2H MiB=0.09/0.09 GPU/CPU ms=0.314/0.000 above-budget anchor
+even T- cpu cap=0.144196MiB k=0 ready/solve/process ms=0.225/0.174/4.029 FULL_FP64 H2D/D2H MiB=0.00/0.00 GPU/CPU ms=0.000/0.174
+even T2 gpu-team-tail cap=0.153809MiB k=0 ready/solve/process ms=3.507/1.199/212.271 FULL_FP64 H2D/D2H MiB=1.10/0.39 GPU/CPU ms=0.658/0.000
+even T2 hybrid-team cap=0.153809MiB k=4 ready/solve/process ms=2.724/0.551/209.888 FULL_FP64 H2D/D2H MiB=0.12/0.10 GPU/CPU ms=0.365/0.142
+even T2 gpu-team cap=0.153809MiB k=0 ready/solve/process ms=0.633/0.339/206.075 FULL_FP64 H2D/D2H MiB=0.09/0.09 GPU/CPU ms=0.332/0.000 above-budget anchor
+even T- cpu cap=0.153809MiB k=0 ready/solve/process ms=0.232/0.184/4.663 FULL_FP64 H2D/D2H MiB=0.00/0.00 GPU/CPU ms=0.000/0.184
+Post-context free=31603.6 MiB, total=32110.9 MiB
+Physical sweep cap=30.359 GiB (1943 planes), first strictly oversized Z=2007
+Planned Z=2007: 31.359 GiB physical-overflow, compare gpu-team-tail vs hybrid-team
+RAM free/required=95.95/0.90 GiB; tmpfs scratch free/required=358.40/0.40 GiB (check user quota separately)
+Pilot CPU/GPU solver ms: [51.565083, 0.679774]; predicted CPU fraction 0.013011 (before halo)
+Preflight before Z=2007, 31.359 GiB full layout
+RAM free/required=95.95/75.82 GiB; tmpfs scratch free/required=358.40/34.62 GiB (check user quota separately)
+1024x1024x2007-physical-overflow unscored gpu-team-tail T ready_ms={1: 4937.721584, 2: 4867.718782} selected=2
+1024x1024x2007-physical-overflow T2 gpu-team-tail cap=31088MiB k=0 ready/solve/process ms=4836.176/288.462/23601.916 SAMPLE_FP64 H2D/D2H MiB=16712.00/16048.00 GPU/CPU ms=27.111/0.000
+1024x1024x2007-physical-overflow T2 hybrid-team cap=31088MiB k=65 ready/solve/process ms=4914.542/214.660/23712.582 SAMPLE_FP64 H2D/D2H MiB=15544.00/15520.00 GPU/CPU ms=25.544/214.144
+1024x1024x2007-physical-overflow: gpu-team-tail/hybrid READY_MS ratio median=0.9754x range=0.9524..0.9909x; not a clear win
+Screened Z=[2007], candidate Z=[]; no interpolation. Repeat candidates independently before claiming an interval.

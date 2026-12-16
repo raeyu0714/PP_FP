@@ -1,0 +1,33 @@
+{
+  "observed_free_bytes": 33138802688,
+  "reported_total_bytes": 33670758400,
+  "headroom_bytes": 536870912,
+  "cap_bytes": 32598130688,
+  "cap_planes": 1943,
+  "first_overflow_z": 2007,
+  "cases": [
+    {
+      "z": 1935,
+      "layout_bytes": 32463912960,
+      "kind": "resident",
+      "eligible_gpu": "gpu-team"
+    },
+    {
+      "z": 2007,
+      "layout_bytes": 33671872512,
+      "kind": "physical-overflow",
+      "eligible_gpu": "gpu-team-tail"
+    },
+    {
+      "z": 2304,
+      "layout_bytes": 38654705664,
+      "kind": "physical-overflow",
+      "eligible_gpu": "gpu-team-tail"
+    }
+  ],
+  "nx": 1024,
+  "ny": 1024,
+  "steps": 10,
+  "trials": 5,
+  "validation": "SAMPLE_FP64"
+}
