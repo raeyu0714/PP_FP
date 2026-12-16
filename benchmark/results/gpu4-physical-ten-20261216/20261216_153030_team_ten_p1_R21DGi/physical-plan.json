@@ -1,0 +1,18 @@
+{
+  "nx": 1024,
+  "ny": 1024,
+  "nz": 2007,
+  "steps": 10,
+  "cap_bytes": 32598130688,
+  "cpu_planes": 65,
+  "team_t": 2,
+  "headroom_bytes": 268435456,
+  "layout_bytes": 33671872512,
+  "observed_free_bytes": 33138802688,
+  "reported_total_bytes": 33670758400,
+  "pair_index": 0,
+  "warmup_pairs": 1,
+  "scored_pairs": 1,
+  "validation": "SAMPLE_FP64",
+  "protocol": "locked ten-step versus existing 2-step physical overflow"
+}
