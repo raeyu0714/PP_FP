@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Use bash scripts/bench.sh team [smoke|quick|large|physical|ten|report|big].
+# Use bash scripts/bench.sh team [smoke|quick|large|physical|ten|report|big|dynamic].
 set -euo pipefail
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
 cd "$root"
@@ -27,8 +27,9 @@ stage() {
 }
 if [[ ${1:-} != --inside ]]; then
   suite=${1:-quick}
+  if [[ $suite == dynamic && $# == 1 ]]; then set -- big dynamic; suite=big; fi
   usage() {
-    echo 'Usage: bash scripts/bench.sh team [smoke|quick|large|physical|ten|report [cal|fit|edge|edge-confirm|edge73|over|all]|big [all|over|36|48|long48]]' >&2
+    echo 'Usage: bash scripts/bench.sh team [smoke|quick|large|physical|ten|report [cal|fit|edge|edge-confirm|edge73|over|all]|big [all|over|36|48|long48]|dynamic]' >&2
     exit 2
   }
   [[ $# -le 2 && $suite =~ ^(smoke|quick|large|physical|ten|report|big)$ ]] || usage
@@ -38,7 +39,7 @@ if [[ ${1:-} != --inside ]]; then
   mkdir -p results
   if [[ $suite == big ]]; then
     target=${2:-all}
-    [[ $target =~ ^(all|over|36|48|long48)$ ]] || usage
+    [[ $target =~ ^(all|over|36|48|long48|dynamic)$ ]] || usage
     [[ $cpus == 2 ]] || { echo 'team big requires CPUS=2' >&2; exit 2; }
     export TEAM_ALLOCATIONS=${TEAM_ALLOCATIONS:-1}
     [[ $TEAM_ALLOCATIONS =~ ^[1-5]$ ]] || { echo 'TEAM_ALLOCATIONS must be 1..5' >&2; exit 2; }
@@ -50,15 +51,44 @@ if [[ ${1:-} != --inside ]]; then
     if [[ -d $HOME/pp-fp-runs/numpy-site ]]; then export PYTHONPATH="$HOME/pp-fp-runs/numpy-site${PYTHONPATH:+:$PYTHONPATH}"; fi
     revision=$(git rev-parse HEAD)
     big_job() {
-      local dest=$1 phase=$2 pair=$3 mode=${4:-} plan=${5:-} rc=0
+      local dest=$1 phase=$2 pair=$3 mode=${4:-} plan=${5:-} fixed=${6:-} rc=0
       mkdir -p "$dest"
       echo "Logs ($phase ${mode:-pair} $((pair+1))): $dest"
       srun -p "${PARTITION:-nvidia}" -N1 -n1 -c 2 --gres=gpu:nvidia:1 --mem="${TEAM_MEM:-96G}" \
-        -t 00:05:00 bash -l "$root/scripts/team.sh" --inside big "$dest" "$phase" "$pair" "$mode" "$plan" \
+        -t 00:05:00 bash -l "$root/scripts/team.sh" --inside big "$dest" "$phase" "$pair" "$mode" "$plan" "$fixed" \
         2>&1 | tee "$dest/srun.log" || rc=$?
       printf '%s\n' "$rc" > "$dest/run.exit"
       return "$rc"
     }
+    if [[ $target == dynamic ]]; then
+      export TEAM_STEPS=${TEAM_STEPS:-12}
+      [[ $TEAM_STEPS =~ ^(4|6|8|10|12|14|16|18|20)$ ]] ||
+        { echo 'TEAM_STEPS must be even, 4..20, for dynamic' >&2; exit 2; }
+      [[ ${TEAM_DYNAMIC_FIXED:-0} =~ ^[01]$ ]] ||
+        { echo 'TEAM_DYNAMIC_FIXED must be 0 or 1' >&2; exit 2; }
+      for (( i=0; i<TEAM_ALLOCATIONS; ++i )); do
+        modes=(gpu-team-tail hybrid-team hybrid-team-dynamic)
+        if (( i % 3 == 1 )); then modes=(hybrid-team hybrid-team-dynamic gpu-team-tail); fi
+        if (( i % 3 == 2 )); then modes=(hybrid-team-dynamic gpu-team-tail hybrid-team); fi
+        comparison=()
+        for mode in "${modes[@]}"; do
+          dest="$campaign/p$((i+1))_$mode"
+          big_job "$dest" dynamic "$i" "$mode"
+          comparison+=("$dest/result.json")
+        done
+        if [[ ${TEAM_DYNAMIC_FIXED:-0} == 1 ]]; then
+          dest="$campaign/p$((i+1))_fixed33"
+          big_job "$dest" dynamic "$i" hybrid-team-dynamic "" 33
+          comparison+=("$dest/result.json")
+        fi
+        if [[ ${TEAM_PLAN_ONLY:-0} != 1 ]]; then
+          python3 benchmark/team_big.py compare-dynamic --out "$campaign/p$((i+1))_comparison.json" \
+            "${comparison[@]}" > "$campaign/p$((i+1))_comparison.log"
+          head -n4 "$campaign/p$((i+1))_comparison.log"
+        fi
+      done
+      exit 0
+    fi
     if [[ $target == all || $target == over ]]; then
       # Reuse the frozen 34 GiB holdout without changing its input or checker.
       bash "$root/scripts/team.sh" report over 2>&1 | tee "$campaign/over34-launch.log"
@@ -192,6 +222,10 @@ if [[ $suite == big ]]; then
   phase=${4:?missing phase}
   phase_args=()
   if [[ $phase == long48 ]]; then phase_args=(--mode "${6:?missing long mode}" --plan "${7:?missing long plan}"); fi
+  if [[ $phase == dynamic ]]; then
+    phase_args=(--mode "${6:?missing dynamic comparison mode}" --steps "${TEAM_STEPS:-12}")
+    if [[ -n ${8:-} ]]; then phase_args+=(--fixed-percent "$8"); fi
+  fi
   python3 -u benchmark/team_big.py run --stage "$phase" --out "$out" --exe "$build/ppfp" \
     --revision "$(git rev-parse HEAD)" --index "${5:-0}" --timeout "${CASE_TIMEOUT:-260}" \
     --deadline "$deadline" "${phase_args[@]}" 2>&1 | tee "$out/team.log"

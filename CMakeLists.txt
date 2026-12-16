@@ -28,6 +28,8 @@ if(PPFP_CUDA)
     target_include_directories(ppfp BEFORE PRIVATE
       "$<$<COMPILE_LANGUAGE:CUDA>:${PPFP_UPSTREAM_GPU}/include>"
       "$<$<COMPILE_LANGUAGE:CUDA>:${PPFP_UPSTREAM_GPU}/src/gpu>")
+    find_package(Threads REQUIRED)
+    target_link_libraries(ppfp PRIVATE Threads::Threads)
     target_compile_definitions(ppfp PRIVATE PPFP_UPSTREAM_GPU)
   endif()
   target_compile_definitions(ppfp PRIVATE PPFP_CUDA)

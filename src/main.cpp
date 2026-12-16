@@ -21,19 +21,23 @@ template<class T> inline void update(const T* u,const T* v,T* a,T* b,std::size_t
     a[i]=uc+(T(.16)*lapu+(T(.035)*(T(1)-uc)-q));
     b[i]=vc+(T(.08)*lapv+(q-(T(.035)+T(.062))*vc));
 }
-void cpu_step(Shape s,const float* in,float* out,int lo,int hi) {
-    auto p=plane(s),n=volume(s);
+void cpu_step_fields(Shape s,const float* u,const float* v,float* a,float* b,int lo,int hi) {
 #ifdef PPFP_UPSTREAM_CPU
-    stencil_cpu::step_gray_scott_cpu(in,in+n,out,out+n,s.nx,s.ny,s.nz,lo,hi,.16f,.08f,1.f,.035f,.062f);
+    stencil_cpu::step_gray_scott_cpu(u,v,a,b,s.nx,s.ny,s.nz,lo,hi,.16f,.08f,1.f,.035f,.062f);
 #else
+    const auto p=plane(s);
     #pragma omp parallel for collapse(2) schedule(static) if(static_cast<std::size_t>(hi-lo)*p>=32768)
     for(int z=lo;z<hi;++z)
       for(int y=1;y<s.ny-1;++y) {
         const auto start=std::size_t(z)*p+std::size_t(y)*s.nx;
         #pragma omp simd
-        for(int x=1;x<s.nx-1;++x) update(in,in+n,out,out+n,start+x,s.nx,p);
+        for(int x=1;x<s.nx-1;++x) update(u,v,a,b,start+x,s.nx,p);
       }
 #endif
+}
+void cpu_step(Shape s,const float* in,float* out,int lo,int hi) {
+    const auto n=volume(s);
+    cpu_step_fields(s,in,in+n,out,out+n,lo,hi);
 }
 static void ref_step(Shape s,const double* in,double* out) {
     const auto p=plane(s),n=volume(s);
@@ -71,9 +75,10 @@ template<class T> static void save(const char* name,const std::vector<T>& data) 
 }
 int main(int argc,char** argv) try {
     using namespace pp;
-    if(argc!=8) throw std::runtime_error("usage: ppfp cpu|gpu|gpu-ooc|gpu-team|gpu-team-tail|hybrid-team|hybrid-fixed|hybrid-adaptive|halo-sync|halo-overlap|halo-early|halo-direct|hybrid-point|gpu-point-matched|gpu-point-batched|reference NX NY NZ STEPS INPUT OUTPUT");
+    if(argc!=8) throw std::runtime_error("usage: ppfp cpu|gpu|gpu-ooc|gpu-team|gpu-team-tail|hybrid-team|hybrid-team-dynamic|hybrid-fixed|hybrid-adaptive|halo-sync|halo-overlap|halo-early|halo-direct|hybrid-point|gpu-point-matched|gpu-point-batched|reference NX NY NZ STEPS INPUT OUTPUT");
     const std::string mode=argv[1];
-    const bool team=mode=="gpu-team"||mode=="gpu-team-tail"||mode=="hybrid-team";
+    const bool dynamic=mode=="hybrid-team-dynamic";
+    const bool team=dynamic||mode=="gpu-team"||mode=="gpu-team-tail"||mode=="hybrid-team";
     if(!team&&mode!="cpu"&&mode!="reference"&&mode!="gpu"&&mode!="gpu-ooc"&&mode!="hybrid-fixed"&&mode!="hybrid-adaptive"&&mode!="halo-sync"&&mode!="halo-overlap"&&mode!="halo-early"&&mode!="halo-direct"&&mode!="hybrid-point"
        &&mode!="gpu-point-matched"&&mode!="gpu-point-batched")
         throw std::runtime_error("unknown mode");
@@ -146,6 +151,15 @@ int main(int argc,char** argv) try {
         std::cout<<"OOC_CAP_BYTES="<<r.ooc_cap<<"\nOOC_DEVICE_BYTES="<<r.ooc_device
                  <<"\nOOC_SLAB_PLANES="<<r.ooc_core<<"\nOOC_SLABS="<<r.ooc_slabs
                  <<"\nOOC_H2D_BYTES="<<r.ooc_h2d<<"\nOOC_D2H_BYTES="<<r.ooc_d2h<<'\n';
+    if(dynamic)
+        std::cout<<"DYNAMIC_EPOCHS="<<r.dynamic_epochs<<"\nDYNAMIC_CPU_CLAIMS="<<r.dynamic_cpu_claims
+                 <<"\nDYNAMIC_CPU_TILES="<<r.dynamic_cpu_tiles<<"\nDYNAMIC_GPU_CLAIMS="<<r.ooc_slabs
+                 <<"\nDYNAMIC_SPILL_GPU_PLANE_UPDATES="<<r.dynamic_spill_gpu
+                 <<"\nDYNAMIC_RESIDENT_GPU_PLANE_UPDATES="<<r.dynamic_resident_gpu
+                 <<"\nDYNAMIC_CPU_THREADS="<<r.dynamic_cpu_threads
+                 <<"\nDYNAMIC_AFFINITY_CPUS="<<r.dynamic_affinity_cpus
+                 <<"\nDYNAMIC_CPU_WAIT_MS="<<r.dynamic_cpu_wait
+                 <<"\nDYNAMIC_CPU_SAMPLE_Z="<<r.dynamic_cpu_sample<<'\n';
     if(sample)generated::validate(std::cout,s,state,r,planned_cut);
     return 0;
 } catch(const std::exception& e) {

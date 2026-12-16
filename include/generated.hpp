@@ -129,6 +129,7 @@ inline void validate(std::ostream& out,Shape s,const std::vector<float>& state,c
     const auto common=common_sites(s,planned_cut);
     auto all=common;
     seam_sites(all,s,seam);
+    seam_sites(all,s,r.dynamic_cpu_sample);
     const auto n=volume(s);
     double max_error=0,max_ratio=0;
     for(const auto q:all) {

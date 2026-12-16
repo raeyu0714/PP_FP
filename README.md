@@ -225,6 +225,43 @@ does not spend the calibration or long budget. Find `big.csv`, raw logs,
 under the printed `results/*_team_big_*/` campaign directory. For the file-based
 holdout use the report path printed in `over34-launch.log`.
 
+### 48 GiB dynamic spill balance
+
+```bash
+CPUS=2 bash scripts/bench.sh team dynamic
+```
+
+The same seeded generated input (1024×1024×3072, 48 GiB) runs for 12 steps
+with T=2 and a fixed 32,598,130,688-byte device-buffer cap in three modes:
+
+- `gpu-team-tail`: GPU resident region plus GPU-streamed overflow.
+- `hybrid-team`: the static Hybrid control assigns all 1,130 overflow planes
+  to CPU. Its GPU region stays resident.
+- `hybrid-team-dynamic`: the GPU keeps a resident region while CPU workers and
+  GPU streaming dynamically claim parts of the overflow. Report actual CPU,
+  streamed GPU and resident GPU plane-step updates; the GPU staging area is
+  charged to the cap. Do not assume the same physical GPU/CPU boundary as
+  static Hybrid. The native dynamic subprocess disables libgomp thread
+  binding so the coordinator and CPU worker can use both allocated cores;
+  baseline bindings are unchanged.
+
+Each mode gets a separate, at-most-five-minute Slurm allocation with two
+CPUs and a 96 GiB host RAM request. Each job passes the tiny FP64 smoke gate,
+does one large timed process and spot-checks against FP64. No large files or
+large warm-up. The harness checks capacity and job RAM before each large run
+and compares identical validation sites across modes after the jobs finish.
+If CPU work is zero, any timing is a diagnostic, not a mixed-work win.
+
+`TEAM_ALLOCATIONS=2` repeats the matched set, rotating mode order.
+`TEAM_STEPS=8` (or another even count 4–20) reduces the wall-time demand
+without changing the shape. Use `TEAM_DYNAMIC_FIXED=1` for an optional
+fourth job on the same dynamic path with a fixed 33% share of eligible
+spill **tiles**, not exact planes or elapsed time. `TEAM_PLAN_ONLY=1` runs
+only small probes. `TEAM_MEM` can override the host RAM request.
+Find per-job raw metrics, `big.csv` and `p1_comparison.json` under the printed
+`results/*_team_big_dynamic_*/` path. Compare ready, loop and process times
+separately, and repeat across allocations before drawing a final speed claim.
+
 ## GPU4: submit like PP-HW4
 
 From the PP_FP checkout on the GPU4 login node:

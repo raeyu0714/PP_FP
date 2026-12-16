@@ -5,6 +5,13 @@
 #ifdef PPFP_UPSTREAM_GPU
 #include "gpu_dispatch.hpp"
 #include "z_streaming.hpp"
+#include <atomic>
+#include <exception>
+#include <omp.h>
+#include <thread>
+#if defined(__linux__)
+#include <sched.h>
+#endif
 #endif
 #include <algorithm>
 #include <cstring>
@@ -407,7 +414,7 @@ Result resident_halo(Shape s,std::vector<float>& state,int k,HaloMode mode) {
 #endif
 }
 Result solve_cuda(Shape s,const std::string& mode,std::vector<float>& state,int fixed) {
-    if(mode=="gpu-team"||mode=="gpu-team-tail"||mode=="hybrid-team") {
+    if(mode=="gpu-team"||mode=="gpu-team-tail"||mode=="hybrid-team"||mode=="hybrid-team-dynamic") {
 #ifdef PPFP_UPSTREAM_GPU
         return run_team(s,mode,state,fixed);
 #else

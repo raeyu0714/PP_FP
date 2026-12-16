@@ -6,12 +6,14 @@ import math
 import os
 from pathlib import Path
 import re
+import socket
 import subprocess
 import time
 
 from team_sweep import GPU, HYB, TAIL, GiB, MiB, TEN_CAP, TEN_HEADROOM, available_ram, validate
 
 MODES = (TAIL, HYB)
+DYN = "hybrid-team-dynamic"
 PLANE = 16 * 1024**2
 GUARD_SECONDS = 220.0
 TARGET_SECONDS = 180.0
@@ -59,9 +61,48 @@ def parity(a, b, steps):
     return dict(sites=len(va), worst_abs=worst_abs, worst_ratio=worst_ratio)
 
 
-def native(a, mode, dims, cut, cap, log_name):
+def dynamic_work(m, dims, cap):
+    """Check actual completed plane-step updates, not a chosen split."""
+    _, _, z, steps = dims
+    def val(key):
+        return int(m[key])
+    cpu, gpu = val("CPU_PLANE_UPDATES"), val("GPU_PLANE_UPDATES")
+    tail = val("OOC_TAIL_PLANES")
+    spill = val("DYNAMIC_SPILL_GPU_PLANE_UPDATES")
+    resident = val("DYNAMIC_RESIDENT_GPU_PLANE_UPDATES")
+    if not (0 < tail <= z-3 and 0 < gpu and 0 <= cpu and cpu+gpu == (z-2)*steps):
+        raise ValueError("dynamic run did not cover all physical interior plane updates exactly")
+    if (cpu+spill != tail*steps or resident != (z-2-tail)*steps
+            or gpu != spill+resident or min(spill, resident) < 1):
+        raise ValueError("dynamic run did not stage GPU spill and complete its resident work")
+    if (val("DYNAMIC_EPOCHS") != (steps+1)//2 or val("DYNAMIC_GPU_CLAIMS") < 1
+            or not 0 <= val("DYNAMIC_CPU_CLAIMS") <= val("DYNAMIC_CPU_TILES")
+            or bool(val("DYNAMIC_CPU_TILES")) != bool(cpu)):
+        raise ValueError("invalid dynamic epoch or claim counts")
+    if not (val("OOC_CAP_BYTES") == cap and 0 < val("OOC_DEVICE_BYTES") <= cap):
+        raise ValueError("dynamic run changed the fixed device budget")
+    wait = float(m["DYNAMIC_CPU_WAIT_MS"])
+    if not math.isfinite(wait) or wait < 0 or val("DYNAMIC_CPU_THREADS") < 1:
+        raise ValueError("invalid CPU worker or wait counter")
+    return dict(cpu_plane_updates=cpu, gpu_plane_updates=gpu, gpu_streamed_plane_updates=spill,
+                gpu_resident_plane_updates=resident, spill_planes=tail,
+                cpu_fraction_of_spill=cpu/(tail*steps), epochs=val("DYNAMIC_EPOCHS"),
+                cpu_claims=val("DYNAMIC_CPU_CLAIMS"), cpu_tiles=val("DYNAMIC_CPU_TILES"),
+                gpu_claims=val("DYNAMIC_GPU_CLAIMS"), cpu_worker_threads=val("DYNAMIC_CPU_THREADS"),
+                cpu_wait_ms=wait)
+
+
+def native(a, mode, dims, cut, cap, log_name, *, fixed_percent=None):
     env = dict(os.environ, PPFP_OOC_BYTES=str(cap), PPFP_TEAM_T="2",
                PPFP_VALIDATION_CUT=str(cut))
+    env.pop("PPFP_DYNAMIC_FIXED_PERCENT", None)
+    env.pop("PPFP_DYNAMIC_CHUNK", None)
+    if mode == DYN:
+        # Leave both Slurm cores available to the CUDA coordinator and CPU
+        # worker. libgomp `close` can pin the parent before std::thread starts.
+        env["OMP_PROC_BIND"] = "false"
+        if fixed_percent is not None:
+            env["PPFP_DYNAMIC_FIXED_PERCENT"] = str(fixed_percent)
     if mode == HYB:
         env["PPFP_CPU_PLANES"] = str(cut)
     else:
@@ -82,7 +123,9 @@ def native(a, mode, dims, cut, cap, log_name):
     if proc.returncode:
         raise RuntimeError(f"{mode} exit {proc.returncode}; {log}: {txt[-1400:]}")
     m = dict(re.findall(r"\b([A-Za-z_][A-Za-z_0-9]*)=([^\s]+)", txt))
-    validate(m, mode, dims, cut, cap)
+    work = dynamic_work(m, dims, cap) if mode == DYN else None
+    if mode != DYN:
+        validate(m, mode, dims, cut, cap)
     expected = "fp64_spots" if dims[-1] <= 20 else "finite_spots"
     if (m["GENERATED"], m["GENERATED_SEED"], m["VALIDATION"], m["TEAM_T"]) != ("1", "42", expected, "2"):
         raise ValueError(f"unexpected solver/validation protocol in {log}")
@@ -99,7 +142,13 @@ def native(a, mode, dims, cut, cap, log_name):
         raise ValueError("invalid measured timer scopes")
     print(f"{log_name}: ready/loop/process={ready/1000:.3f}/{loop/1000:.3f}/{process_ms/1000:.3f}s"
           f", validation={expected}, samples={len(pts)}", flush=True)
-    return dict(mode=mode, ready_ms=ready, loop_ms=loop, process_ms=process_ms, metrics=m)
+    result = dict(mode=mode, ready_ms=ready, loop_ms=loop, process_ms=process_ms, metrics=m)
+    if work is not None:
+        result.update(work=work, omp_proc_bind=env["OMP_PROC_BIND"], fixed_percent=fixed_percent)
+        print(f"{log_name}: CPU/streamed GPU/resident GPU plane updates="
+              f"{work['cpu_plane_updates']}/{work['gpu_streamed_plane_updates']}/"
+              f"{work['gpu_resident_plane_updates']}; epochs={work['epochs']}", flush=True)
+    return result
 
 
 def native_case(a):
@@ -107,12 +156,18 @@ def native_case(a):
     a.out.mkdir(parents=True, exist_ok=True)
     a.exe = a.exe.resolve()
     nz, steps = (2304 if a.stage == "36" else 3072), 10
+    if a.stage == "dynamic":
+        steps = a.steps
     dims0 = (33, 19, 35, 7)
     smoke_plane = 16*dims0[0]*dims0[1]
     c, d = 4, dims0[2]-3
     smoke = native(a, GPU, dims0, c, smoke_plane*dims0[2], "smoke-resident")
     for mode in MODES:
         probe = native(a, mode, dims0, c, smoke_plane*d, f"smoke-{mode}")
+        parity(smoke["metrics"], probe["metrics"], dims0[-1])
+    if a.stage == "dynamic" and a.mode == DYN:
+        probe = native(a, DYN, dims0, c, smoke_plane*(dims0[2]-12),
+                       "smoke-dynamic", fixed_percent=33)
         parity(smoke["metrics"], probe["metrics"], dims0[-1])
     free, total = capacity(smoke["metrics"], nz)
     ram, need = available_ram(), PLANE*nz*5//4 + 2*GiB
@@ -129,7 +184,8 @@ def native_case(a):
           f"host free/required={ram/GiB:.1f}/{need/GiB:.1f} GiB; no large scratch files")
     if os.getenv("TEAM_PLAN_ONLY") == "1":
         write(a.out/"plan-only.json", dict(nz=nz, steps=steps, cut=cut, cap_bytes=TEN_CAP,
-                                          free_bytes=free, total_bytes=total, ram_bytes=ram, ram_required=need))
+                                          free_bytes=free, total_bytes=total, ram_bytes=ram, ram_required=need,
+                                          mode=a.mode, fixed_percent=a.fixed_percent))
         print("Plan-only: no large allocation")
         return
     if ram < need:
@@ -141,7 +197,7 @@ def native_case(a):
             raise ValueError(f"no time for planned {a.mode}: estimated {predicted:.1f}s, only {remaining:.1f}s left")
     dims = (1024, 1024, nz, steps)
     records = []
-    if a.stage == "long48":
+    if a.stage in ("long48", "dynamic"):
         modes = (a.mode,)
         trials = ("scored",)  # one large process; only the tiny gate warms up this job.
     else:
@@ -149,12 +205,15 @@ def native_case(a):
         trials = ("warmup", "scored")
     for trial in trials:
         for mode in modes if trial == "scored" else modes[::-1]:
-            row = native(a, mode, dims, cut, TEN_CAP, f"{trial}-{mode}")
+            row = native(a, mode, dims, cut, TEN_CAP, f"{trial}-{mode}",
+                         fixed_percent=a.fixed_percent)
             capacity(row["metrics"], nz)
             if trial == "scored":
                 records.append(row)
     result = dict(nz=nz, steps=steps, revision=a.revision, stage=a.stage, cuda_total=total,
-                  cap_bytes=TEN_CAP, cut=cut, job=os.getenv("SLURM_JOB_ID"), records=records)
+                  cap_bytes=TEN_CAP, cut=cut, job=os.getenv("SLURM_JOB_ID"), records=records,
+                  pair_index=a.index, node=socket.gethostname(),
+                  cuda_visible_devices=os.getenv("CUDA_VISIBLE_DEVICES"))
     if len(records) == 2:
         result["parity"] = parity(*(r["metrics"] for r in records), steps)
         times = {r["mode"]: r for r in records}
@@ -162,10 +221,16 @@ def native_case(a):
         print(f"Short one-pair screen (GPU / Hybrid ready): {result['ready_ratio_gpu_over_hybrid']:.4f}x")
     with (a.out/"big.csv").open("w", newline="") as stream:
         w = csv.writer(stream)
-        w.writerow(("stage","nx","ny","nz","steps","mode","cpu_planes","cap_bytes","ready_ms","loop_ms","process_ms","metrics_json"))
+        fields = ("stage","nx","ny","nz","steps","mode","cpu_planes","cap_bytes","ready_ms","loop_ms","process_ms")
+        work_keys = ("CPU_PLANE_UPDATES", "GPU_PLANE_UPDATES", "DYNAMIC_SPILL_GPU_PLANE_UPDATES",
+                     "DYNAMIC_RESIDENT_GPU_PLANE_UPDATES", "DYNAMIC_EPOCHS") if a.stage == "dynamic" else ()
+        w.writerow((*fields, *work_keys, "metrics_json"))
         for row in records:
-            w.writerow((a.stage, *dims, row["mode"], cut if row["mode"] == HYB else 0, TEN_CAP,
-                        row["ready_ms"], row["loop_ms"], row["process_ms"], json.dumps(row["metrics"])))
+            m = row["metrics"]
+            cpu_planes = cut if row["mode"] == HYB else ("" if row["mode"] == DYN else 0)
+            w.writerow((a.stage, *dims, row["mode"], cpu_planes, TEN_CAP,
+                        row["ready_ms"], row["loop_ms"], row["process_ms"],
+                        *(m.get(key, "") for key in work_keys), json.dumps(m)))
     write(a.out/"result.json", result)
 
 
@@ -225,12 +290,48 @@ def compare(a, b):
                 validation="finite/physical-boundary checks and common-site parity, not FP64")
 
 
+def compare_dynamic(paths):
+    jobs = [json.loads(p.read_text()) for p in paths]
+    first = jobs[0]
+    keys = ("stage", "revision", "nz", "steps", "cap_bytes", "cut", "cuda_total", "pair_index")
+    if first["stage"] != "dynamic" or any(any(j[k] != first[k] for k in keys) for j in jobs):
+        raise ValueError("dynamic job protocols differ")
+    if any(len(j["records"]) != 1 for j in jobs):
+        raise ValueError("expected one measured mode in each dynamic allocation")
+    rows = {}
+    for job in jobs:
+        row = job["records"][0]
+        label = "fixed33" if row.get("fixed_percent") == 33 else row["mode"]
+        if label in rows or row["metrics"]["VALIDATION"] != "fp64_spots":
+            raise ValueError("duplicate mode or missing sampled FP64 validation")
+        rows[label] = dict(row, job=job["job"], node=job["node"],
+                           cuda_visible_devices=job.get("cuda_visible_devices"))
+    if set(rows) not in ({TAIL, HYB, DYN}, {TAIL, HYB, DYN, "fixed33"}):
+        raise ValueError("incomplete GPU-tail/static/dynamic comparison")
+    ref, dyn = rows[TAIL], rows[DYN]
+    for label, row in rows.items():
+        if label == DYN or label == "fixed33":
+            for key in ("OOC_TAIL_PLANES", "OOC_SLAB_PLANES", "OOC_DEVICE_BYTES"):
+                if int(row["metrics"][key]) != int(ref["metrics"][key]):
+                    raise ValueError(f"{label}: {key} differs from pure GPU tail at the same cap")
+    checks = {label: parity(ref["metrics"], row["metrics"], first["steps"])
+              for label, row in rows.items() if label != TAIL}
+    ratios = {label: {kind: row[f"{kind}_ms"]/dyn[f"{kind}_ms"] for kind in ("ready", "loop", "process")}
+              for label, row in rows.items() if label != DYN}
+    useful = dyn["work"]["cpu_plane_updates"] > 0 and dyn["work"]["gpu_streamed_plane_updates"] > 0
+    return dict(**{k: first[k] for k in keys}, modes=rows, parity_with_gpu_tail=checks,
+                useful_mixed_work=useful, matched_node=len({r["node"] for r in rows.values()}) == 1,
+                ratios_over_dynamic=ratios, interpretation="one matched screen across separate allocations")
+
+
 def main():
     p = argparse.ArgumentParser()
     sub = p.add_subparsers(dest="action", required=True)
     run = sub.add_parser("run")
-    run.add_argument("--stage", choices=("36","48","long48"), required=True)
-    run.add_argument("--mode", choices=MODES)
+    run.add_argument("--stage", choices=("36","48","long48","dynamic"), required=True)
+    run.add_argument("--mode", choices=(*MODES, DYN))
+    run.add_argument("--steps", type=int, default=12)
+    run.add_argument("--fixed-percent", type=int, choices=(33,))
     run.add_argument("--plan", type=Path)
     run.add_argument("--out", type=Path, required=True)
     run.add_argument("--exe", type=Path, required=True)
@@ -246,13 +347,35 @@ def main():
     pair.add_argument("--out", type=Path, required=True)
     pair.add_argument("gpu", type=Path)
     pair.add_argument("hybrid", type=Path)
+    dynamic = sub.add_parser("compare-dynamic")
+    dynamic.add_argument("--out", type=Path, required=True)
+    dynamic.add_argument("results", nargs="+", type=Path)
     a = p.parse_args()
     if a.action == "run":
         if a.stage == "long48" and (a.mode is None or a.plan is None):
             p.error("long48 requires --mode and --plan")
+        if a.stage == "dynamic" and (a.mode is None or not 4 <= a.steps <= 20 or a.steps % 2):
+            p.error("dynamic requires --mode and an even --steps in 4..20")
+        if a.stage != "dynamic" and (a.mode == DYN or a.fixed_percent is not None):
+            p.error("dynamic options require --stage dynamic")
+        if a.fixed_percent is not None and a.mode != DYN:
+            p.error("fixed fraction only applies to hybrid-team-dynamic")
         native_case(a)
     else:
-        result = long_plan(a.calibration, a.revision) if a.action == "plan" else compare(a.gpu, a.hybrid)
+        if a.action == "plan":
+            result = long_plan(a.calibration, a.revision)
+        elif a.action == "compare":
+            result = compare(a.gpu, a.hybrid)
+        else:
+            result = compare_dynamic(a.results)
+            for mode, ratios in result["ratios_over_dynamic"].items():
+                print(f"{mode}/dynamic ready={ratios['ready']:.4f}x, loop={ratios['loop']:.4f}x, "
+                      f"process={ratios['process']:.4f}x")
+            if not result["matched_node"]:
+                print("Jobs ran on different nodes; confirm timings on the same GPU4 host.")
+            if not result["useful_mixed_work"]:
+                print("No mixed dynamic spill work was observed; timings are diagnostic only.")
+            print("One matched FP64 spot-checked screen across separate allocations; repeat before promotion.")
         write(a.out, result)
         print(json.dumps(result, indent=2))
 

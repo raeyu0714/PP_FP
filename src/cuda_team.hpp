@@ -185,7 +185,7 @@ Result run_team(Shape s,const std::string& mode,std::vector<float>& state,int fi
             const bool naive=!env&&!gpu_dispatch(s.nx,s.ny,s.nz,s.steps).tiled;
             r=team_resident(s,state,limit,depth,naive);
         } else if(mode=="hybrid-team")r=team_hybrid(s,state,limit,depth,fixed);
-        else r=team_tail(s,state,limit,depth);
+        else r=team_tail(s,state,limit,depth,mode=="hybrid-team-dynamic");
     }
     r.ready_ms=since(begin);r.ooc_cap=cap;r.cuda_free=free;r.cuda_total=total;
     return r;
