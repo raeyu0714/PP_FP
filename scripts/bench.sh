@@ -7,7 +7,7 @@ root=$(cd -- "$(dirname -- "$script")/.." && pwd -P)
 cd -- "$root"
 
 usage() {
-  echo "Usage: bash scripts/bench.sh [all|cpu|gpu|hybrid-fixed|hybrid-adaptive|halo|halo-sync|halo-overlap|halo-opt|point|point-controls|cuts] [smoke|R14|A01|A05|Z128|Z512|P512|perf]..." >&2
+  echo "Usage: bash scripts/bench.sh [all|cpu|gpu|ooc|hybrid-fixed|hybrid-adaptive|halo|halo-sync|halo-overlap|halo-opt|point|point-controls|cuts] [smoke|R14|A01|A05|Z128|Z512|P512|perf]..." >&2
   exit 2
 }
 
@@ -22,6 +22,7 @@ mode=${1:-all}
 (( $# == 0 )) || shift
 case "$mode" in
   all) modes=cpu,gpu,hybrid-fixed,hybrid-adaptive ;;
+  ooc) modes=gpu,gpu-ooc; unset PPFP_CPU_PLANES ;;
   halo) modes=gpu,halo-sync,halo-overlap ;;
   halo-opt)
     modes=gpu,halo-overlap,halo-early

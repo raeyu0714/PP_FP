@@ -1,4 +1,6 @@
 #include "solver.hpp"
+#include "ooc.hpp"
+#include <cstdlib>
 #include <cuda_runtime.h>
 #include <algorithm>
 #include <cstring>
@@ -97,6 +99,57 @@ Result resident(Shape s,std::vector<float>& state) {
     r.ms=since(start);r.kernel=elapsed(begin,end);
     r.gpu_plane_updates=static_cast<long long>(s.nz-2)*s.steps;
     CUDA(cudaMemcpy(state.data(),in,bytes,cudaMemcpyDeviceToHost));
+    return r;
+}
+// Serial, single-stream, pageable staging baseline. The host owns both generations;
+// the GPU executes every update using the exact same kernel as resident().
+Result gpu_ooc(Shape s,std::vector<float>& state) {
+    Result r;
+    r.ooc_cap=ooc_budget(std::getenv("PPFP_OOC_BYTES"));
+    if(!s.steps)return r;
+    if(s.ny>4*65535)throw std::runtime_error("NY exceeds CUDA grid limit for this kernel");
+    const auto plan=ooc_plan(s,r.ooc_cap);
+    r.ooc_core=plan.core;
+    r.ooc_device=plan.device_bytes;
+    std::size_t free_bytes=0,total_bytes=0;
+    CUDA(cudaMemGetInfo(&free_bytes,&total_bytes));
+    if(plan.device_bytes>free_bytes)
+        throw std::runtime_error("gpu-ooc slab buffers exceed free device memory; lower PPFP_OOC_BYTES");
+    const auto count=plan.device_bytes/(2*sizeof(float));
+    Device in(count),out(count);
+    auto next=state; // initialize both physical Z faces once, for either step parity
+    Event e0,e1,e2,e3;
+    Stream st;
+    const auto begin=Clock::now();
+    for(int step=0;step<s.steps;++step) {
+        ooc_step(s,plan,state.data(),next.data(),
+            [&](Shape local,const float* u,const float* v,float* next_u,float* next_v) {
+                // Recompute the field stride for the (possibly shorter) final slab.
+                const auto p=plane(local),m=volume(local);
+                const auto input_bytes=m*sizeof(float),core_bytes=(m-2*p)*sizeof(float);
+                e0.record(st);
+                CUDA(cudaMemcpyAsync(in.p,u,input_bytes,cudaMemcpyHostToDevice,st.s));
+                CUDA(cudaMemcpyAsync(in.p+m,v,input_bytes,cudaMemcpyHostToDevice,st.s));
+                e1.record(st);
+                launch(in.p,out.p,local,st);
+                e2.record(st);
+                CUDA(cudaMemcpyAsync(next_u,out.p+p,core_bytes,cudaMemcpyDeviceToHost,st.s));
+                CUDA(cudaMemcpyAsync(next_v,out.p+m+p,core_bytes,cudaMemcpyDeviceToHost,st.s));
+                e3.record(st);
+                const auto wait=Clock::now();
+                CUDA(cudaStreamSynchronize(st.s));
+                r.wait+=since(wait);
+                r.h2d+=elapsed(e0,e1);
+                r.kernel+=elapsed(e1,e2);
+                r.d2h+=elapsed(e2,e3);
+                r.ooc_h2d+=2*input_bytes;
+                r.ooc_d2h+=2*core_bytes;
+                ++r.ooc_slabs;
+                r.gpu_plane_updates+=local.nz-2;
+            });
+        state.swap(next);
+    }
+    r.ms=since(begin);
     return r;
 }
 Result resident_point_control(Shape s,std::vector<float>& state,bool sync_each_step) {
@@ -343,6 +396,7 @@ Result resident_halo(Shape s,std::vector<float>& state,int k,HaloMode mode) {
 }
 }
 Result solve_cuda(Shape s,const std::string& mode,std::vector<float>& state,int fixed) {
+    if(mode=="gpu-ooc")return gpu_ooc(s,state);
     if(s.steps==0) return {};
     CUDA(cudaFree(nullptr));  // keep CUDA context creation outside solver timing
     if(mode=="gpu")return resident(s,state);

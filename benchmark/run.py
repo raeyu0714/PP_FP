@@ -3,6 +3,7 @@
 import argparse
 from array import array
 import csv
+import hashlib
 import json
 import math
 import os
@@ -143,6 +144,47 @@ def run(exe, mode, dims, source, dest, env, timeout):
     return dict(re.findall(r"\b([A-Za-z_]\w*)=([^\s,]+)", proc.stdout)), wall
 
 
+def output_digest(path):
+    digest = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def ooc_cap(name, dims):
+    nx, ny, nz, _ = dims
+    per_z = 16*nx*ny
+    # Align the first slab seam with the bidirectional smoke perturbations.
+    cap = 4*per_z if name in SMOKE else int(os.environ.get("PPFP_OOC_BYTES", 64 << 20))
+    if not 3*per_z <= cap < nz*per_z:
+        raise ValueError(f"{name}: forced split requires {3*per_z} <= PPFP_OOC_BYTES < {nz*per_z}")
+    return cap
+
+
+def check_ooc(metrics, dims, cap):
+    nx, ny, nz, steps = dims
+    per_z = 16*nx*ny
+    core = cap // per_z - 2
+    count = (nz - 2 + core - 1) // core
+    expected = {
+        "OOC_CAP_BYTES": cap,
+        "OOC_DEVICE_BYTES": (core + 2)*per_z if steps else 0,
+        "OOC_SLAB_PLANES": core if steps else 0,
+        "OOC_SLABS": count*steps,
+        "OOC_H2D_BYTES": 8*nx*ny*steps*(nz-2+2*count),
+        "OOC_D2H_BYTES": 8*nx*ny*steps*(nz-2),
+        "CPU_PLANE_UPDATES": 0,
+        "GPU_PLANE_UPDATES": (nz-2)*steps,
+    }
+    for key, value in expected.items():
+        if int(metrics[key]) != value:
+            raise ValueError(f"{key}: expected {value}, got {metrics[key]}")
+    for key in ("H2D_MS", "KERNEL_MS", "D2H_MS"):
+        if not math.isfinite(float(metrics[key])) or float(metrics[key]) < 0:
+            raise ValueError(f"bad {key}")
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--exe", type=Path, default=Path("build/ppfp"))
@@ -187,6 +229,9 @@ def main():
         for name in ids:
             dims = ALL[name]
             nx, ny, nz, steps = dims
+            cap = ooc_cap(name, dims) if "gpu-ooc" in modes else None
+            anchor = None
+            ooc_metrics = []
             fixed = a.cpu_planes if a.cpu_planes is not None else (2 if name in SMOKE else max(1, round((nz-2)/8)))
             if not 1 <= fixed <= nz-3:
                 p.error(f"{name}: choose 1..{nz-3} CPU planes")
@@ -210,6 +255,8 @@ def main():
                         if mode.startswith("halo-overlap-k"):
                             cut = int(mode.split("-k", 1)[1])
                             backend = "halo-overlap"
+                        if backend == "gpu-ooc":
+                            options["PPFP_OOC_BYTES"] = str(cap)
                         if backend == "hybrid-fixed" or backend in HALO_MODES:
                             options["PPFP_CPU_PLANES"] = str(cut)
                         try:
@@ -218,6 +265,14 @@ def main():
                             if not math.isfinite(ms) or ms < 0 or (steps and ms == 0):
                                 raise ValueError(f"bad time {ms}")
                             ratio = check(name, src, ref, dst, cut)
+                            if backend == "gpu-ooc":
+                                check_ooc(metrics, dims, cap)
+                            if cap is not None and "gpu" in modes and backend in ("gpu", "gpu-ooc"):
+                                # Compare all FP32 bytes across modes and trials, outside process timing.
+                                digest = output_digest(dst)
+                                if anchor is not None and anchor != digest:
+                                    raise ValueError("resident and/or slab GPU output differs across runs")
+                                anchor = metrics["FP32_SHA256"] = digest
                             if mode == "hybrid-point":
                                 expected = (steps, ((nx-2)*(ny-2)*(nz-2)-1)*steps, 8*steps+48*max(0,steps-1))
                                 keys = ("CPU_POINT_UPDATES", "GPU_POINT_UPDATES", "POINT_BYTES")
@@ -251,10 +306,18 @@ def main():
                             csvout.writerow([name,*dims,mode,trial,ms,wall,rate,ratio,"AC",json.dumps(metrics)])
                             report.flush()
                             times[mode].append(ms)
+                            if backend == "gpu-ooc":
+                                ooc_metrics.append(metrics)
                             if backend in HALO_MODES:
                                 halo_metrics[mode].append(metrics)
                 for mode, samples in times.items():
                     print(f"{name} {mode}: AC {len(samples)} runs median={statistics.median(samples):.6f} ms", flush=True)
+                if ooc_metrics:
+                    keys = ("OOC_CAP_BYTES", "OOC_DEVICE_BYTES", "OOC_SLAB_PLANES", "OOC_SLABS",
+                            "OOC_H2D_BYTES", "OOC_D2H_BYTES", "H2D_MS", "KERNEL_MS", "D2H_MS")
+                    summary = " ".join(f"{k}={statistics.median(float(r[k]) for r in ooc_metrics):g}"
+                                       if k.endswith("_MS") else f"{k}={ooc_metrics[0][k]}" for k in keys)
+                    print(f"{name} gpu-ooc {summary}", flush=True)
                 for mode, samples in halo_metrics.items():
                     keys = ("PACK_MS", "COMMIT_MS", "HALO_COPY_MS", "HALO_WAIT_MS", "GPU_HALO_GAP_MS", "GPU_INTERIOR_MS",
                             "CPU_INTERIOR_MS", "HALO_BYTES")
@@ -272,7 +335,7 @@ def main():
                 if all(mode in times for mode in HALO_SYNC_PAIR):
                     sync, overlap = (statistics.median(times[mode]) for mode in HALO_SYNC_PAIR)
                     print(f"{name} sync/overlap speedup={sync/overlap:.4f}x", flush=True)
-                for first, second in (("halo-overlap", "halo-early"), ("halo-early", "halo-direct"),
+                for first, second in (("gpu", "gpu-ooc"), ("halo-overlap", "halo-early"), ("halo-early", "halo-direct"),
                                       ("gpu", "halo-early"), ("gpu", "halo-direct")):
                     if first in times and second in times:
                         gain = [x/y for x,y in zip(times[first], times[second])]

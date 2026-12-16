@@ -44,15 +44,57 @@ python3 benchmark/run.py --exe ./build-cpu/ppfp --suite smoke --modes cpu --repe
 - Input and output are binary X-fast arrays: all U, then all V. Input and solver output are FP32; the independent reference outputs FP64. The benchmark verifies both fields, physical faces, and a bidirectional seam check. Inputs are deterministic; do not compare absolute times to upstream results unless the inputs, timing scope, and backend are matched.
 - The CPU computes planes `[1,k+1)`. The GPU computes `[k+1,NZ-1)` from a packed slab with a one-plane halo at each end. Upload, CUDA kernel, and download use a nonblocking CUDA stream and pinned staging. The CPU starts after enqueue, reads the same old generation, and writes its disjoint part. The host waits for the stream and commits the GPU core before swapping. Hybrid needs at least two interior Z planes for nonzero steps.
 - Adaptive keeps GPU and CPU both active. It estimates CPU math time versus GPU compute plus transfer time from the shape and split, and minimizes the slower side. First-step seed rates are priors. Later steps fit bandwidth and throughput from real steps and change the cut only when the model predicts at least a 2% gain. There are no extra calibration timesteps. The number of time steps determines how much opportunity there is to update the model, not the first cut. With T=1 the stationary per-step cost would scale equally with step count.
-- `TIME_MS` is solver wall time. For Hybrid it includes staging pack, parallel CPU/GPU work, the wait, commit, and the selector. For GPU-only, one-time upload/download is outside the solve loop. All modes exclude file I/O and one-time allocations; the runner also records process wall time. CPU, kernel, H2D, D2H, wait, pack and commit metrics are component sums and must not be added to recover elapsed time. CUDA event totals need not equal CPU wall time.
-- For a fair fixed/adaptive comparison both call the same CPU and GPU kernels. GPU-only uses the matching one-step CUDA kernel with resident buffers. This resident baseline is **not** the upstream multi-step Trim/dispatcher. Report the upstream optimized resident baseline separately if comparing against it.
+- `TIME_MS` is solver wall time. For Hybrid it includes staging pack, parallel CPU/GPU work, the wait, commit, and the selector. For resident GPU-only, one-time upload/download is outside the solve loop. All modes exclude file I/O and one-time allocations; the runner also records process wall time. CPU, kernel, H2D, D2H, wait, pack and commit metrics are component sums and must not be added to recover elapsed time. CUDA event totals need not equal CPU wall time.
+- For a fair fixed/adaptive comparison both call the same CPU and GPU kernels. Resident GPU-only uses the matching one-step CUDA kernel with resident buffers. This resident baseline is **not** the upstream multi-step Trim/dispatcher. Report the upstream optimized resident baseline separately if comparing against it.
 - The default CPU kernel is bundled and works without pulling teammate code. To benchmark with the existing optimized CPU API in both CPU and Hybrid modes, check out [the pinned CPU branch revision](https://github.com/yuhsuncheng5-tech/stencil3d/tree/3d9ff171b470b0e744957801ec2591e92e83543a) in a separate directory and add `-DPPFP_UPSTREAM_CPU=/absolute/path/to/stencil3d-cpu -DSTENCIL_ENABLE_CUDA=OFF` to this project's configure command while leaving `PPFP_CUDA=ON`. Record which CPU backend was used. Neither the teammate repository nor its measurement logs are bundled.
 - Upstream numerical specification: [Stencil3D](https://github.com/yuhsuncheng5-tech/stencil3d/blob/7ab53f4d3a2091288dce31392558433c0be62e86/SPEC.md).
 
 Direct CLI:
 ```text
-ppfp cpu|gpu|hybrid-fixed|hybrid-adaptive|reference NX NY NZ STEPS input.bin output.bin
+ppfp cpu|gpu|gpu-ooc|hybrid-fixed|hybrid-adaptive|reference NX NY NZ STEPS input.bin output.bin
 ```
+
+## Forced out-of-core GPU-only control (T=1)
+
+```bash
+CPUS=2 bash scripts/bench.sh ooc R14                         # smoke, then 5 paired trials
+CPUS=2 PPFP_OOC_BYTES=33554432 bash scripts/bench.sh ooc R14 # optional 32 MiB cap
+```
+
+The existing Slurm wrapper builds, runs CTest, then compares `gpu` and `gpu-ooc`
+on the same input. The smoke suite forces two core planes per slab, including
+one- and two-step seam perturbations, zero steps, odd/even parity and short
+last slabs. Perf uses `PPFP_OOC_BYTES` (default 67108864 = 64 MiB). Each
+nonzero benchmark case must split: for R14 the default gives 62 core planes,
+5 slabs per step (62+62+62+62+6), 50 launches over 10 steps. The general
+`all` benchmark and existing hybrid modes are unchanged.
+
+- The cap covers only the requested sizes of the two device slab allocations,
+  not CUDA context, driver/allocator overhead, other processes, or host RAM.
+  One local Z layer costs `16*NX*NY` bytes for two FP32 fields × two buffers.
+  Core depth is `min(NZ, floor(cap/(16*NX*NY))) - 2`; fewer than three total
+  layers is an error. The raw CLI also permits one slab. The solver checks
+  current free GPU memory and does not silently fall back to a CPU solver.
+- Two full generations live on the host. Each slab uploads old U,V plus one
+  neighbor on each side, uses the resident CUDA kernel, then downloads only
+  the core into the new host generation. Swap once after **all** slabs.
+  CPU stencil work is zero. This is a serial, single-stream, pageable baseline,
+  not a pinned/pipelined or best-possible out-of-core implementation.
+- `smoke.csv` and `bench.csv` require FP64 validation and matching FP32 SHA-256
+  across both modes and trials. The harness checks work counts, the device
+  allocation, total slabs and transfer bytes. With S slabs per step, H2D and
+  D2H respectively transfer `8*NX*NY*(NZ-2+2*S)` and `8*NX*NY*(NZ-2)` bytes
+  per step. See `metrics_json` for the totals and transfer/kernel event times.
+  `TIME_MS` includes **all** per-step streaming and waits, but not allocations,
+  initial host buffer setup or file I/O. The resident baseline excludes its
+  one-time transfers. Also compare `process_wall_ms` (includes startup, I/O
+  and setup). Event intervals may include host staging or queue gaps;
+  do not add them to wait or wall time.
+- This experiment deliberately uses a grid that fits the GPU for the resident
+  control. It does **not** establish performance on a real >32 GiB input.
+  Before scaling up, budget host RAM and scratch independently: the solver
+  needs 16 bytes per grid cell on the host, the FP64 reference about 40,
+  and the benchmark files about 32 bytes per cell, plus headroom.
 
 ## Resident halo overlap experiment on GPU4
 

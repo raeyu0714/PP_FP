@@ -16,6 +16,9 @@ struct Result {
     double ms=0, pack=0, h2d=0, kernel=0, d2h=0, cpu=0, wait=0, commit=0, select=0;
     double halo_copy=0, halo_wait=0, gpu_halo_gap=0, cpu_interior=0, cpu_edge=0, gpu_interior=0, gpu_edge=0;
     unsigned long long halo_bytes=0,point_bytes=0,cpu_point_updates=0,gpu_point_updates=0;
+    std::size_t ooc_cap=0,ooc_device=0;
+    unsigned long long ooc_slabs=0,ooc_h2d=0,ooc_d2h=0;
+    int ooc_core=0;
     int first=0,last=0,changes=0;
     long long cpu_plane_updates=0,gpu_plane_updates=0;
 };
