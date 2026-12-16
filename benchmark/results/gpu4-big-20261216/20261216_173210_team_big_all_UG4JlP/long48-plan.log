@@ -1,0 +1,24 @@
+{
+  "cap_bytes": 32598130688,
+  "steps": 56,
+  "revision": "b0b79fcdbbef095b1fbdc05e60061db75435c6a1",
+  "cuda_total": 33670758400,
+  "target_gpu_loop_s": 180.0,
+  "rate_s_per_step": {
+    "gpu-team-tail": 1.9983836509,
+    "hybrid-team": 1.8075131237000002
+  },
+  "outside_loop_s": {
+    "gpu-team-tail": 43.987613521978304,
+    "hybrid-team": 51.8518413809773
+  },
+  "process_limit_s": 220.0,
+  "conservative_process_s": {
+    "gpu-team-tail": 215.86827584596745,
+    "hybrid-team": 214.30368073046594
+  },
+  "expected_gpu_loop_s": 111.9094844504,
+  "calibrations": [
+    "/home/pp26s108/pp-fp-runs/b0b79fc/results/20261216_173210_team_big_all_UG4JlP/48_p1/result.json"
+  ]
+}

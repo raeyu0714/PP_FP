@@ -1,0 +1,16 @@
+smoke-resident: gpu-team, geometry=(33, 19, 35, 7), cap=351120, timeout=260.0s
+smoke-resident: ready/loop/process=0.001/0.000/0.214s, validation=fp64_spots, samples=24
+smoke-gpu-team-tail: gpu-team-tail, geometry=(33, 19, 35, 7), cap=321024, timeout=260.0s
+smoke-gpu-team-tail: ready/loop/process=0.004/0.001/0.315s, validation=fp64_spots, samples=24
+smoke-hybrid-team: hybrid-team, geometry=(33, 19, 35, 7), cap=321024, timeout=260.0s
+smoke-hybrid-team: ready/loop/process=0.003/0.001/0.215s, validation=fp64_spots, samples=24
+Z=2304 dims=1024x1024x2304 steps=10 cut=362 cap=32598130688 free=33138802688 total=33670758400; host free/required=96.0/47.0 GiB; no large scratch files
+warmup-hybrid-team: hybrid-team, geometry=(1024, 1024, 2304, 10), cap=32598130688, timeout=260.0s
+warmup-hybrid-team: ready/loop/process=14.821/5.933/39.853s, validation=fp64_spots, samples=24
+warmup-gpu-team-tail: gpu-team-tail, geometry=(1024, 1024, 2304, 10), cap=32598130688, timeout=234.0s
+warmup-gpu-team-tail: ready/loop/process=13.162/6.660/38.254s, validation=fp64_spots, samples=24
+scored-gpu-team-tail: gpu-team-tail, geometry=(1024, 1024, 2304, 10), cap=32598130688, timeout=195.8s
+scored-gpu-team-tail: ready/loop/process=12.692/6.666/38.054s, validation=fp64_spots, samples=24
+scored-hybrid-team: hybrid-team, geometry=(1024, 1024, 2304, 10), cap=32598130688, timeout=157.7s
+scored-hybrid-team: ready/loop/process=14.444/5.599/39.554s, validation=fp64_spots, samples=24
+Short one-pair screen (GPU / Hybrid ready): 0.8787x

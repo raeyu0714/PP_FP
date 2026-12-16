@@ -1,0 +1,19 @@
+{
+  "steps": 56,
+  "revision": "b0b79fcdbbef095b1fbdc05e60061db75435c6a1",
+  "nz": 3072,
+  "cut": 1130,
+  "cap_bytes": 32598130688,
+  "stage": "long48",
+  "cuda_total": 33670758400,
+  "gpu_job": "425210",
+  "hybrid_job": "425219",
+  "parity": {
+    "sites": 24,
+    "worst_abs": 1.199999999368373e-07,
+    "worst_ratio": 0.0006372162448810417
+  },
+  "ready_ratio_gpu_over_hybrid": 0.9562520505000296,
+  "loop_ratio_gpu_over_hybrid": 1.0546142959859583,
+  "validation": "finite/physical-boundary checks and common-site parity, not FP64"
+}
