@@ -70,9 +70,10 @@ template<class T> static void save(const char* name,const std::vector<T>& data) 
 }
 int main(int argc,char** argv) try {
     using namespace pp;
-    if(argc!=8) throw std::runtime_error("usage: ppfp cpu|gpu|gpu-ooc|hybrid-fixed|hybrid-adaptive|halo-sync|halo-overlap|halo-early|halo-direct|hybrid-point|gpu-point-matched|gpu-point-batched|reference NX NY NZ STEPS INPUT OUTPUT");
+    if(argc!=8) throw std::runtime_error("usage: ppfp cpu|gpu|gpu-ooc|gpu-team|gpu-team-tail|hybrid-team|hybrid-fixed|hybrid-adaptive|halo-sync|halo-overlap|halo-early|halo-direct|hybrid-point|gpu-point-matched|gpu-point-batched|reference NX NY NZ STEPS INPUT OUTPUT");
     const std::string mode=argv[1];
-    if(mode!="cpu"&&mode!="reference"&&mode!="gpu"&&mode!="gpu-ooc"&&mode!="hybrid-fixed"&&mode!="hybrid-adaptive"&&mode!="halo-sync"&&mode!="halo-overlap"&&mode!="halo-early"&&mode!="halo-direct"&&mode!="hybrid-point"
+    const bool team=mode=="gpu-team"||mode=="gpu-team-tail"||mode=="hybrid-team";
+    if(!team&&mode!="cpu"&&mode!="reference"&&mode!="gpu"&&mode!="gpu-ooc"&&mode!="hybrid-fixed"&&mode!="hybrid-adaptive"&&mode!="halo-sync"&&mode!="halo-overlap"&&mode!="halo-early"&&mode!="halo-direct"&&mode!="hybrid-point"
        &&mode!="gpu-point-matched"&&mode!="gpu-point-batched")
         throw std::runtime_error("unknown mode");
     const Shape s{integer(argv[2],3),integer(argv[3],3),integer(argv[4],3),integer(argv[5],0)};
@@ -92,6 +93,7 @@ int main(int argc,char** argv) try {
         r.ms=since(start);
         save(argv[7],a);
     } else {
+        const auto ready=Clock::now();
         if(mode=="cpu") {
             auto next=state;
             const auto start=Clock::now();
@@ -100,10 +102,11 @@ int main(int argc,char** argv) try {
             r.cpu_plane_updates=static_cast<long long>(s.nz-2)*s.steps;
         } else {
             int fixed=0;
-            if(mode=="hybrid-fixed"||mode=="halo-sync"||mode=="halo-overlap"||mode=="halo-early"||mode=="halo-direct")
+            if(mode=="hybrid-team"||mode=="hybrid-fixed"||mode=="halo-sync"||mode=="halo-overlap"||mode=="halo-early"||mode=="halo-direct")
                 if(const char* e=std::getenv("PPFP_CPU_PLANES")) fixed=integer(e,1);
             r=solve_cuda(s,mode,state,fixed);
         }
+        if(mode=="cpu") r.ready_ms=since(ready);
         save(argv[7],state);
     }
     std::cout<<std::fixed<<std::setprecision(8)
@@ -118,7 +121,10 @@ int main(int argc,char** argv) try {
              <<"\nGPU_POINT_UPDATES="<<r.gpu_point_updates
              <<"\nCPU_PLANES_FIRST="<<r.first<<"\nCPU_PLANES_LAST="<<r.last<<"\nCUT_CHANGES="<<r.changes
              <<"\nCPU_PLANE_UPDATES="<<r.cpu_plane_updates<<"\nGPU_PLANE_UPDATES="<<r.gpu_plane_updates<<'\n';
-    if(mode=="gpu-ooc")
+    if(team||mode=="cpu") std::cout<<"READY_MS="<<r.ready_ms<<'\n';
+    if(team) std::cout<<"OOC_TAIL_PLANES="<<r.ooc_tail<<"\nTEAM_T="<<r.team_t<<"\nCUDA_FREE_BYTES="<<r.cuda_free
+                      <<"\nCUDA_TOTAL_BYTES="<<r.cuda_total<<'\n';
+    if(mode=="gpu-ooc"||team)
         std::cout<<"OOC_CAP_BYTES="<<r.ooc_cap<<"\nOOC_DEVICE_BYTES="<<r.ooc_device
                  <<"\nOOC_SLAB_PLANES="<<r.ooc_core<<"\nOOC_SLABS="<<r.ooc_slabs
                  <<"\nOOC_H2D_BYTES="<<r.ooc_h2d<<"\nOOC_D2H_BYTES="<<r.ooc_d2h<<'\n';

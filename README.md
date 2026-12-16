@@ -2,6 +2,69 @@
 
 Self-contained 3D, two-field S7 stencil and a common benchmark. Compares OpenMP CPU-only, CUDA-resident GPU-only, and genuine CPU+GPU Z-slab cooperation with either a fixed or an input-aware split. Hybrid T=1 is the integration baseline, not a claim of speedup over a resident GPU.
 
+## Team crossover experiment (GPU4)
+
+From the login node, with NumPy available, run:
+
+```bash
+CPUS=2 bash scripts/bench.sh team           # mandatory smoke, then bounded quick sweep
+CPUS=2 bash scripts/bench.sh team smoke     # correctness only
+```
+
+The wrapper checks out exact [CPU](https://github.com/yuhsuncheng5-tech/stencil3d/tree/3d9ff171b470b0e744957801ec2591e92e83543a)
+and [GPU](https://github.com/yuhsuncheng5-tech/stencil3d/tree/7ab53f4d3a2091288dce31392558433c0be62e86)
+revisions in `build-gpu4/pins` before requesting a GPU. For offline submission,
+set `PPFP_UPSTREAM_CPU` and `PPFP_UPSTREAM_GPU` to clean clones at those commits.
+The CPU-only and Hybrid modes link the team's native OpenMP CPU API; SIMD depends on
+the worker's actual ISA. The GPU paths use the team's streaming kernel and shared
+launcher, with the auto dispatch policy for the resident control. Legacy benchmarks
+below do not change.
+
+- **Quick**: after T=1/T=2 seam, odd, even and zero-step tests, sweep
+  256×256×{128,224,228,256}, 10 steps, **224 MiB emulated working-buffer cap**.
+  Full FP64 checks throughout. The last shape also runs CPU-only. The performance
+  input is seeded nonuniform data across the whole grid, not the historical R14
+  center perturbation. All modes at one size use the same file.
+- **Controls**: where the grid fits, `gpu-team` uses the whole GPU. Under spill,
+  `gpu-team-tail` keeps a suffix on the GPU, streaming the rest through bounded
+  staging slots counted against the same cap. Its tail depth T is screened at
+  1 and 2. Any resident result above budget is a reference only, never the
+  eligible comparison. This isn't a claim against every possible GPU algorithm.
+- **Hybrid**: CPU owns k low-Z interior planes. GPU owns the rest. For T=2,
+  k must be at least max(1, NZ − floor(cap / (16 NX NY)) + 1). The extra plane
+  allows the GPU to read two neighboring layers. The script screens this cut
+  and a feasible throughput-based cut predicted from a separate CPU/GPU pilot,
+  then fixes the cut during measured trials. It checks the split and byte budget.
+  This is an offline screen, not a fully tuned online scheduler.
+- **Scoring**: `results/*_team_*/team.csv` and `team.log` contain paired, rotated
+  trials. `READY_MS` is host input ready to host result ready, including setup,
+  allocations, transfers, synchronization and teardown, excluding CUDA context
+  creation, disk I/O and offline tuning. Report loop-only `TIME_MS` and
+  `process_ms` (includes file I/O and startup) separately. The team transfer-byte
+  totals include initialization and gather. Never sum overlapping component times.
+  At least five paired trials, all wins, and median GPU-ready/Hybrid-ready ≥1.10×
+  flags a **candidate**. Repeat in another allocation before claiming a crossover.
+  `TRIALS` changes the count; `TEAM_Z=224,225,226` refines a range.
+  `TEAM_STEPS` overrides 10 steps (2–100 quick, 2–20 large).
+
+**Large is opt-in**: first check the job RAM limit and user scratch quota. Use
+node-local scratch; this benchmark writes many GiB per trial. Example:
+
+```bash
+CPUS=2 TEAM_MEM=64G WALLTIME=01:30:00 bash scripts/bench.sh team large
+```
+
+Large uses 1024² XY, 10 steps; it screens 16 GiB, both sides of the post-context
+free-memory budget (minus 512 MiB), the first Z above reported total VRAM and
+36 GiB. `budget-spill` is not physical overflow. Only `physical-overflow` means
+the full FP32 ping-pong layout exceeds total VRAM. The runner checks available
+RAM, cgroups and scratch space before creating the large input. At 36 GiB
+allow at least 47 GiB available RAM plus ~40 GiB free scratch (more RAM if tmpfs).
+Set `TEAM_SCRATCH` to override Slurm scratch. Quotas are site-specific.
+Large rows are **SAMPLE_FP64 only**: independent FP64 dependency cubes check selected
+points on fixed faces, in the interior and across seams. Errors outside sampled
+points are not ruled out. The mandatory small gate still uses full FP64.
+
 ## GPU4: submit like PP-HW4
 
 From the PP_FP checkout on the GPU4 login node:

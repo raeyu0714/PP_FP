@@ -2,6 +2,10 @@
 #include "ooc.hpp"
 #include <cstdlib>
 #include <cuda_runtime.h>
+#ifdef PPFP_UPSTREAM_GPU
+#include "gpu_dispatch.hpp"
+#include "z_streaming.hpp"
+#endif
 #include <algorithm>
 #include <cstring>
 #include <cstdint>
@@ -394,8 +398,18 @@ Result resident_halo(Shape s,std::vector<float>& state,int k,HaloMode mode) {
     CUDA(cudaMemcpy(state.data()+n+p*(k+1),in+m+p,core_bytes,cudaMemcpyDeviceToHost));
     return r;
 }
+#ifdef PPFP_UPSTREAM_GPU
+#include "cuda_team.hpp"
+#endif
 }
 Result solve_cuda(Shape s,const std::string& mode,std::vector<float>& state,int fixed) {
+    if(mode=="gpu-team"||mode=="gpu-team-tail"||mode=="hybrid-team") {
+#ifdef PPFP_UPSTREAM_GPU
+        return run_team(s,mode,state,fixed);
+#else
+        throw std::runtime_error("team modes require PPFP_UPSTREAM_CPU and PPFP_UPSTREAM_GPU");
+#endif
+    }
     if(mode=="gpu-ooc")return gpu_ooc(s,state);
     if(s.steps==0) return {};
     CUDA(cudaFree(nullptr));  // keep CUDA context creation outside solver timing
