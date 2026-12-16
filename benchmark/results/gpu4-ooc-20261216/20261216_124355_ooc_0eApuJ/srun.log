@@ -1,0 +1,93 @@
+srun: job 424640 queued and waiting for resources
+srun: job 424640 has been allocated resources
+2026-12-16T12:43:59+00:00
+gpu4
+29f63c6b61a7c83be52180e6640c5bcd71431365
+slurm_job=424640 omp_threads=2 modes=gpu,gpu-ooc suite=perf
+nvcc: NVIDIA (R) Cuda compiler driver
+Copyright (c) 2005-2026 NVIDIA Corporation
+Built on Tue_Jun_09_02:43:40_PM_PDT_2026
+Cuda compilation tools, release 13.3, V13.3.73
+Build cuda_13.3.r13.3/compiler.38244171_0
+Wed Dec 16 12:43:59 2026       
++-----------------------------------------------------------------------------------------+
+| NVIDIA-SMI 595.112.07             Driver Version: 595.112.07     CUDA Version: 13.2     |
++-----------------------------------------+------------------------+----------------------+
+| GPU  Name                 Persistence-M | Bus-Id          Disp.A | Volatile Uncorr. ECC |
+| Fan  Temp   Perf          Pwr:Usage/Cap |           Memory-Usage | GPU-Util  Compute M. |
+|                                         |                        |               MIG M. |
+|=========================================+========================+======================|
+|   0  NVIDIA GeForce RTX 5090        On  |   00000000:41:00.0 Off |                  N/A |
+|  0%   42C    P0             74W /  575W |       4MiB /  32607MiB |      0%      Default |
+|                                         |                        |                  N/A |
++-----------------------------------------+------------------------+----------------------+
+
++-----------------------------------------------------------------------------------------+
+| Processes:                                                                              |
+|  GPU   GI   CI              PID   Type   Process name                        GPU Memory |
+|        ID   ID                                                               Usage      |
+|=========================================================================================|
+|  No running processes found                                                             |
++-----------------------------------------------------------------------------------------+
+-- The CXX compiler identification is GNU 15.2.0
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/bin/c++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Found OpenMP_CXX: -fopenmp (found version "4.5")
+-- Found OpenMP: TRUE (found version "4.5")
+-- The CUDA compiler identification is NVIDIA 13.3.73 with host compiler GNU 15.2.0
+-- Detecting CUDA compiler ABI info
+-- Detecting CUDA compiler ABI info - done
+-- Check for working CUDA compiler: /usr/local/cuda-13.3/bin/nvcc - skipped
+-- Detecting CUDA compile features
+-- Detecting CUDA compile features - done
+-- Configuring done (2.9s)
+-- Generating done (0.0s)
+-- Build files have been written to: /home/pp26s108/pp-fp-runs/29f63c6/build-gpu4/424640
+[ 28%] Building CXX object CMakeFiles/test_scheduler.dir/tests/scheduler_test.cpp.o
+[ 28%] Building CXX object CMakeFiles/ppfp.dir/src/main.cpp.o
+[ 42%] Linking CXX executable test_scheduler
+[ 42%] Built target test_scheduler
+[ 57%] Building CUDA object CMakeFiles/ppfp.dir/src/cuda.cu.o
+[ 71%] Building CXX object CMakeFiles/test_ooc.dir/tests/ooc_test.cpp.o
+[ 85%] Linking CXX executable test_ooc
+[ 85%] Built target test_ooc
+[100%] Linking CXX executable ppfp
+[100%] Built target ppfp
+Test project /home/pp26s108/pp-fp-runs/29f63c6/build-gpu4/424640
+    Start 1: scheduler
+1/2 Test #1: scheduler ........................   Passed    0.00 sec
+    Start 2: ooc
+2/2 Test #2: ooc ..............................   Passed    0.00 sec
+
+100% tests passed, 0 tests failed out of 2
+
+Total Test time (real) =   0.01 sec
+zero gpu: AC 1 runs median=0.000000 ms
+zero gpu-ooc: AC 1 runs median=0.000000 ms
+zero gpu-ooc OOC_CAP_BYTES=2240 OOC_DEVICE_BYTES=0 OOC_SLAB_PLANES=0 OOC_SLABS=0 OOC_H2D_BYTES=0 OOC_D2H_BYTES=0 H2D_MS=0 KERNEL_MS=0 D2H_MS=0
+zero paired gpu/gpu-ooc: median=1.0000x range=1.0000..1.0000x
+left gpu: AC 1 runs median=0.136120 ms
+left gpu-ooc: AC 1 runs median=0.275672 ms
+left gpu-ooc OOC_CAP_BYTES=2240 OOC_DEVICE_BYTES=2240 OOC_SLAB_PLANES=2 OOC_SLABS=4 OOC_H2D_BYTES=4200 OOC_D2H_BYTES=1960 H2D_MS=0.02128 KERNEL_MS=0.142048 D2H_MS=0.067968
+left paired gpu/gpu-ooc: median=0.4938x range=0.4938..0.4938x
+right gpu: AC 1 runs median=0.133811 ms
+right gpu-ooc: AC 1 runs median=0.392012 ms
+right gpu-ooc OOC_CAP_BYTES=2240 OOC_DEVICE_BYTES=2240 OOC_SLAB_PLANES=2 OOC_SLABS=8 OOC_H2D_BYTES=8400 OOC_D2H_BYTES=3920 H2D_MS=0.036128 KERNEL_MS=0.172896 D2H_MS=0.1144
+right paired gpu/gpu-ooc: median=0.3413x range=0.3413..0.3413x
+odd gpu: AC 1 runs median=0.163621 ms
+odd gpu-ooc: AC 1 runs median=1.766561 ms
+odd gpu-ooc OOC_CAP_BYTES=25792 OOC_DEVICE_BYTES=25792 OOC_SLAB_PLANES=2 OOC_SLABS=56 OOC_H2D_BYTES=699608 OOC_D2H_BYTES=338520 H2D_MS=0.263488 KERNEL_MS=0.41968 D2H_MS=0.754528
+odd paired gpu/gpu-ooc: median=0.0926x range=0.0926..0.0926x
+even gpu: AC 1 runs median=0.157781 ms
+even gpu-ooc: AC 1 runs median=2.827528 ms
+even gpu-ooc OOC_CAP_BYTES=40320 OOC_DEVICE_BYTES=40320 OOC_SLAB_PLANES=2 OOC_SLABS=90 OOC_H2D_BYTES=1764000 OOC_D2H_BYTES=856800 H2D_MS=0.497888 KERNEL_MS=0.578528 D2H_MS=1.2408
+even paired gpu/gpu-ooc: median=0.0558x range=0.0558..0.0558x
+Saved /home/pp26s108/pp-fp-runs/29f63c6/results/20261216_124355_ooc_0eApuJ/smoke.csv
+R14 gpu: AC 5 runs median=1.961522 ms
+R14 gpu-ooc: AC 5 runs median=298.895671 ms
+R14 gpu-ooc OOC_CAP_BYTES=67108864 OOC_DEVICE_BYTES=67108864 OOC_SLAB_PLANES=62 OOC_SLABS=50 OOC_H2D_BYTES=1384120320 OOC_D2H_BYTES=1331691520 H2D_MS=143.047 KERNEL_MS=1.51296 D2H_MS=153.572
+R14 paired gpu/gpu-ooc: median=0.0066x range=0.0065..0.0066x
+Saved /home/pp26s108/pp-fp-runs/29f63c6/results/20261216_124355_ooc_0eApuJ/bench.csv

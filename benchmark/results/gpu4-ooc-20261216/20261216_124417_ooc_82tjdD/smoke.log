@@ -1,0 +1,21 @@
+zero gpu: AC 1 runs median=0.000000 ms
+zero gpu-ooc: AC 1 runs median=0.000000 ms
+zero gpu-ooc OOC_CAP_BYTES=2240 OOC_DEVICE_BYTES=0 OOC_SLAB_PLANES=0 OOC_SLABS=0 OOC_H2D_BYTES=0 OOC_D2H_BYTES=0 H2D_MS=0 KERNEL_MS=0 D2H_MS=0
+zero paired gpu/gpu-ooc: median=1.0000x range=1.0000..1.0000x
+left gpu: AC 1 runs median=0.150111 ms
+left gpu-ooc: AC 1 runs median=0.289882 ms
+left gpu-ooc OOC_CAP_BYTES=2240 OOC_DEVICE_BYTES=2240 OOC_SLAB_PLANES=2 OOC_SLABS=4 OOC_H2D_BYTES=4200 OOC_D2H_BYTES=1960 H2D_MS=0.021408 KERNEL_MS=0.162496 D2H_MS=0.06672
+left paired gpu/gpu-ooc: median=0.5178x range=0.5178..0.5178x
+right gpu: AC 1 runs median=0.135801 ms
+right gpu-ooc: AC 1 runs median=0.392972 ms
+right gpu-ooc OOC_CAP_BYTES=2240 OOC_DEVICE_BYTES=2240 OOC_SLAB_PLANES=2 OOC_SLABS=8 OOC_H2D_BYTES=8400 OOC_D2H_BYTES=3920 H2D_MS=0.036512 KERNEL_MS=0.1728 D2H_MS=0.114048
+right paired gpu/gpu-ooc: median=0.3456x range=0.3456..0.3456x
+odd gpu: AC 1 runs median=0.144111 ms
+odd gpu-ooc: AC 1 runs median=1.766861 ms
+odd gpu-ooc OOC_CAP_BYTES=25792 OOC_DEVICE_BYTES=25792 OOC_SLAB_PLANES=2 OOC_SLABS=56 OOC_H2D_BYTES=699608 OOC_D2H_BYTES=338520 H2D_MS=0.264288 KERNEL_MS=0.438368 D2H_MS=0.74704
+odd paired gpu/gpu-ooc: median=0.0816x range=0.0816..0.0816x
+even gpu: AC 1 runs median=0.152951 ms
+even gpu-ooc: AC 1 runs median=2.853698 ms
+even gpu-ooc OOC_CAP_BYTES=40320 OOC_DEVICE_BYTES=40320 OOC_SLAB_PLANES=2 OOC_SLABS=90 OOC_H2D_BYTES=1764000 OOC_D2H_BYTES=856800 H2D_MS=0.513984 KERNEL_MS=0.593408 D2H_MS=1.24371
+even paired gpu/gpu-ooc: median=0.0536x range=0.0536..0.0536x
+Saved /home/pp26s108/pp-fp-runs/29f63c6/results/20261216_124417_ooc_82tjdD/smoke.csv
