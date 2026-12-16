@@ -136,7 +136,7 @@ difference is not pure transfer time. This preset ignores `TEAM_STEPS`,
 
 ```bash
 CPUS=2 bash scripts/bench.sh team report              # FIT30 and EDGE31 only
-CPUS=2 TEAM_ALLOCATIONS=3 bash scripts/bench.sh team report edge
+CPUS=2 bash scripts/bench.sh team report edge-confirm # finish the two remaining EDGE31 pairs
 CPUS=2 bash scripts/bench.sh team report over         # held out until the rule is fixed
 ```
 
@@ -155,6 +155,13 @@ choose a winner or tune on the held-out input. Freeze the mode/cut rule using
 FIT30/EDGE31 before measuring OVER34. This is the fixed benchmark for designing
 and testing that rule, not the final adaptive solver. `report all` is available
 for later re-runs without `edge73`.
+
+`edge-confirm` runs only EDGE31 on two new allocations, sequentially. It fixes
+10 steps, T=2, 65 CPU Z planes and the original device buffer cap. Scored pair
+indices continue at 4 and 5, Hybrid-first then GPU-tail-first, following the
+three existing EDGE31 pairs in `8707c3a` and `fc42bce`. It never measures OVER34
+and ignores `TEAM_ALLOCATIONS` for this two-pair confirmation. A plan-only run
+still launches only one allocation. Evidence is in `results/*_team_report_edge_confirm_*/`.
 
 Each dataset requests an independent five-minute, 96 GiB job with one
 warm-up and one scored pair. Use `TEAM_ALLOCATIONS` (1–5, default 1 per dataset)

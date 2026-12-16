@@ -28,7 +28,7 @@ stage() {
 if [[ ${1:-} != --inside ]]; then
   suite=${1:-quick}
   usage() {
-    echo 'Usage: bash scripts/bench.sh team [smoke|quick|large|physical|ten|report [cal|fit|edge|edge73|over|all]]' >&2
+    echo 'Usage: bash scripts/bench.sh team [smoke|quick|large|physical|ten|report [cal|fit|edge|edge-confirm|edge73|over|all]]' >&2
     exit 2
   }
   [[ $# -le 2 && $suite =~ ^(smoke|quick|large|physical|ten|report)$ ]] || usage
@@ -37,12 +37,20 @@ if [[ ${1:-} != --inside ]]; then
   [[ $cpus =~ ^[1-9][0-9]*$ ]] || exit 2
   mkdir -p results
   if [[ $suite == ten || $suite == report ]]; then
+    pair_offset=0
+    run_suffix=
     if [[ $suite == report ]]; then
       allocations=${TEAM_ALLOCATIONS:-1}
       case ${2:-cal} in
         cal) cases=(fit edge) ;;
         all) cases=(fit edge over) ;;
         fit|edge|edge73|over) cases=("$2") ;;
+        edge-confirm)
+          cases=(edge)
+          allocations=2
+          pair_offset=3
+          run_suffix=_confirm
+          ;;
         *) usage ;;
       esac
     else
@@ -56,12 +64,13 @@ if [[ ${1:-} != --inside ]]; then
     stage "$gpu" "${PPFP_UPSTREAM_GPU:-}" PPFP_UPSTREAM_GPU
     for dataset in "${cases[@]}"; do
       for (( i=0; i<allocations; ++i )); do
-        tag=$suite${dataset:+_$dataset}
-        out=$(mktemp -d "$root/results/$(date +%Y%m%d_%H%M%S)_team_${tag}_p$((i+1))_XXXXXX")
+        pair=$((pair_offset+i))
+        tag=$suite${dataset:+_$dataset}$run_suffix
+        out=$(mktemp -d "$root/results/$(date +%Y%m%d_%H%M%S)_team_${tag}_p$((pair+1))_XXXXXX")
         echo "Logs ($tag $((i+1))/$allocations): $out"
         rc=0
         srun -p "${PARTITION:-nvidia}" -N1 -n1 -c 2 --gres=gpu:nvidia:1 --mem="${TEAM_MEM:-96G}" \
-          -t 00:05:00 bash -l "$root/scripts/team.sh" --inside "$suite" "$out" "$i" "$dataset" \
+          -t 00:05:00 bash -l "$root/scripts/team.sh" --inside "$suite" "$out" "$pair" "$dataset" \
           2>&1 | tee "$out/srun.log" || rc=$?
         printf '%s\n' "$rc" > "$out/run.exit"
         (( rc == 0 )) || exit "$rc"
