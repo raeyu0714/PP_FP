@@ -100,6 +100,38 @@ As with `team large`, physical rows use sampled FP64 (including seams), not
 full-grid verification. Use `READY_MS` and paired repeats to assess performance;
 file I/O is not included in that timing.
 
+### Locked 10-step follow-up to the 2-step overflow probe
+
+```bash
+CPUS=2 bash scripts/bench.sh team ten
+```
+
+This runs two sequential GPU4 allocations by default, **five minutes each**,
+requesting 96 GiB of host RAM. Each allocation runs the full-FP64 smoke
+gate, then one large warm-up pair and one scored pair with sampled FP64
+checks (including boundaries and seams). It reverses the scored order in
+the second allocation. Compare the paired hybrid and resident-tail results
+as a small screen, not a five-pair result.
+
+Both GPU modes use T=2 at 1024×1024×2007 for 10 steps. The cap is locked
+at 32,598,130,688 bytes (1,943 Z-plane equivalents); Hybrid is locked to
+65 CPU planes. This matches the 2-step control's budget and split, with
+no retuning. The runner stops if the full layout fits CUDA-reported total
+VRAM, the fixed cap plus a 256 MiB safety reserve does not fit free VRAM, or
+host RAM/scratch is insufficient. The original sweep derived this same cap
+using a 512 MiB reserve; the fixed test tolerates some free-memory variation
+without changing the cap. Scratch defaults to `/tmp`; override
+with `TEAM_SCRATCH` only if available space and quota suffice. Allow about
+36 GiB free scratch (RAM-based scratch also needs extra RAM).
+
+`TEAM_ALLOCATIONS=1` runs one job; `TEAM_PLAN_ONLY=1` runs the smoke gate and
+records the live plan without large inputs. See `results/*_team_ten_p*/`
+for per-job plan, logs, and CSV with `READY_MS`, loop `TIME_MS`, and process
+wall. The log also shows non-loop wall time and setup/gather where the solver
+provides phase timers. Read total ready time and loop time separately; their
+difference is not pure transfer time. This preset ignores `TEAM_STEPS`,
+`TEAM_Z`, `TRIALS`, and `WALLTIME` to keep the protocol fixed.
+
 ## GPU4: submit like PP-HW4
 
 From the PP_FP checkout on the GPU4 login node:

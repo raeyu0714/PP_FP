@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Use bash scripts/bench.sh team [smoke|quick|large|physical].
+# Use bash scripts/bench.sh team [smoke|quick|large|physical|ten].
 set -euo pipefail
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
 cd "$root"
@@ -27,10 +27,29 @@ stage() {
 }
 if [[ ${1:-} != --inside ]]; then
   suite=${1:-quick}
-  [[ $# -le 1 && $suite =~ ^(smoke|quick|large|physical)$ ]] || { echo 'Usage: bash scripts/bench.sh team [smoke|quick|large|physical]' >&2; exit 2; }
+  [[ $# -le 1 && $suite =~ ^(smoke|quick|large|physical|ten)$ ]] || { echo 'Usage: bash scripts/bench.sh team [smoke|quick|large|physical|ten]' >&2; exit 2; }
   cpus=${CPUS:-2}
   [[ $cpus =~ ^[1-9][0-9]*$ ]] || exit 2
   mkdir -p results
+  if [[ $suite == ten ]]; then
+    allocations=${TEAM_ALLOCATIONS:-2}
+    [[ $allocations =~ ^[1-5]$ ]] || { echo 'TEAM_ALLOCATIONS must be 1..5' >&2; exit 2; }
+    [[ ${TEAM_PLAN_ONLY:-0} != 1 ]] || allocations=1
+    [[ $cpus == 2 ]] || { echo 'team ten requires exactly CPUS=2 to match the two-step control' >&2; exit 2; }
+    stage "$cpu" "${PPFP_UPSTREAM_CPU:-}" PPFP_UPSTREAM_CPU
+    stage "$gpu" "${PPFP_UPSTREAM_GPU:-}" PPFP_UPSTREAM_GPU
+    for (( i=0; i<allocations; ++i )); do
+      out=$(mktemp -d "$root/results/$(date +%Y%m%d_%H%M%S)_team_ten_p$((i+1))_XXXXXX")
+      echo "Logs ($((i+1))/$allocations): $out"
+      rc=0
+      srun -p "${PARTITION:-nvidia}" -N1 -n1 -c 2 --gres=gpu:nvidia:1 --mem="${TEAM_MEM:-96G}" \
+        -t 00:05:00 bash -l "$root/scripts/team.sh" --inside ten "$out" "$i" \
+        2>&1 | tee "$out/srun.log" || rc=$?
+      printf '%s\n' "$rc" > "$out/run.exit"
+      (( rc == 0 )) || exit "$rc"
+    done
+    exit 0
+  fi
   out=$(mktemp -d "$root/results/$(date +%Y%m%d_%H%M%S)_team_${suite}_XXXXXX")
   echo "Logs: $out"
   stage "$cpu" "${PPFP_UPSTREAM_CPU:-}" PPFP_UPSTREAM_CPU
@@ -74,6 +93,12 @@ build="$root/build-gpu4/team-$SLURM_JOB_ID"
   cmake --build "$build" -j "$OMP_NUM_THREADS"
   ctest --test-dir "$build" --output-on-failure
 } 2>&1 | tee "$out/build.log"
+if [[ $suite == ten ]]; then
+  python3 -u benchmark/team_sweep.py --exe "$build/ppfp" --out "$out" --suite ten \
+    --scratch "${TEAM_SCRATCH:-/tmp}" --repeat 1 --timeout "${CASE_TIMEOUT:-200}" \
+    --pair-index "${4:-0}" 2>&1 | tee "$out/team.log"
+  exit 0
+fi
 python3 -u benchmark/team_sweep.py --exe "$build/ppfp" --out "$out" --suite "$suite" \
   --scratch "${TEAM_SCRATCH:-${SLURM_TMPDIR:-${TMPDIR:-/tmp}}}" --repeat "${TRIALS:-5}" \
   --timeout "${CASE_TIMEOUT:-600}" 2>&1 | tee "$out/team.log"

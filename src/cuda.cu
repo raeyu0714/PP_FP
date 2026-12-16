@@ -85,7 +85,8 @@ void launch_range(const float* in,float* out,Shape s,const Stream& stream,int lo
 void launch(const float* in,float* out,Shape s,const Stream& stream) {
     launch_range(in,out,s,stream,1,s.nz-1);
 }
-Result resident(Shape s,std::vector<float>& state) {
+Result resident(Shape s,std::vector<float>& state,bool measure_team_phases=false) {
+    const auto setup=measure_team_phases?Clock::now():Clock::time_point{};
     const std::size_t count=state.size(),bytes=count*sizeof(float);
     Device a(count),b(count);
     Event begin,end;
@@ -96,13 +97,16 @@ Result resident(Shape s,std::vector<float>& state) {
     auto* in=a.p; auto* out=b.p;
     Result r;
     const auto start=Clock::now();
+    if(measure_team_phases) r.team_setup_ms=std::chrono::duration<double,std::milli>(start-setup).count();
     begin.record(st);
     for(int j=0;j<s.steps;++j){ launch(in,out,s,st); std::swap(in,out); }
     end.record(st);
     CUDA(cudaStreamSynchronize(st.s));
     r.ms=since(start);r.kernel=elapsed(begin,end);
     r.gpu_plane_updates=static_cast<long long>(s.nz-2)*s.steps;
+    const auto gather=measure_team_phases?Clock::now():Clock::time_point{};
     CUDA(cudaMemcpy(state.data(),in,bytes,cudaMemcpyDeviceToHost));
+    if(measure_team_phases) r.team_gather_ms=since(gather);
     return r;
 }
 // Serial, single-stream, pageable staging baseline. The host owns both generations;

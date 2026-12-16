@@ -7,6 +7,7 @@ Result team_tail(Shape s, std::vector<float>& state, std::size_t cap, int depth)
     Result r;
     r.ooc_cap = cap;
     if (!s.steps) return r;
+    const auto setup = Clock::now();
     const auto p = plane(s), n = volume(s), bytes = p * sizeof(float);
     const auto per_z = 4 * bytes;  // U,V x two generations
     const int budget = int(std::min(cap / per_z, std::size_t(s.nz)));
@@ -96,6 +97,7 @@ Result team_tail(Shape s, std::vector<float>& state, std::size_t cap, int depth)
     };
 
     const auto begin = Clock::now();
+    r.team_setup_ms = std::chrono::duration<double,std::milli>(begin-setup).count();
     for (int left=s.steps; left>0; ) {
         const int t = std::min(left, depth);
         res_begin.record(compute);
@@ -177,12 +179,14 @@ Result team_tail(Shape s, std::vector<float>& state, std::size_t cap, int depth)
         left -= t;
     }
     r.ms = since(begin);
+    const auto gather = Clock::now();
     for (int f=0; f<2; ++f) {
         if (src != state.data())
             std::memcpy(state.data() + f*n, src + f*src_stride, spill*sizeof(float));
         CUDA(cudaMemcpy(state.data() + f*n + spill, old + f*stride + depth*p,
                         (resident-depth)*bytes, cudaMemcpyDeviceToHost));
     }
+    r.team_gather_ms = since(gather);
     r.ooc_d2h += 2*(resident-depth)*bytes;
     return r;
 }

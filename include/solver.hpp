@@ -20,7 +20,7 @@ struct Result {
     unsigned long long ooc_slabs=0,ooc_h2d=0,ooc_d2h=0;
     int ooc_core=0, ooc_tail=0;
     int team_t=0;
-    double ready_ms=0;
+    double ready_ms=0, team_setup_ms=0, team_gather_ms=0;
     std::size_t cuda_free=0,cuda_total=0;
     int first=0,last=0,changes=0;
     long long cpu_plane_updates=0,gpu_plane_updates=0;

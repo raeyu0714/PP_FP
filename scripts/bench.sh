@@ -7,7 +7,7 @@ root=$(cd -- "$(dirname -- "$script")/.." && pwd -P)
 cd -- "$root"
 
 usage() {
-  echo "Usage: bash scripts/bench.sh [team [smoke|quick|large|physical]|all|cpu|gpu|ooc|hybrid-fixed|hybrid-adaptive|halo|halo-sync|halo-overlap|halo-opt|point|point-controls|cuts] [smoke|R14|A01|A05|Z128|Z512|P512|perf]..." >&2
+  echo "Usage: bash scripts/bench.sh [team [smoke|quick|large|physical|ten]|all|cpu|gpu|ooc|hybrid-fixed|hybrid-adaptive|halo|halo-sync|halo-overlap|halo-opt|point|point-controls|cuts] [smoke|R14|A01|A05|Z128|Z512|P512|perf]..." >&2
   exit 2
 }
 

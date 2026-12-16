@@ -36,8 +36,9 @@ Result team_resident(Shape s,std::vector<float>& state,std::size_t cap,int depth
     // Only the upstream dispatcher's small-grid fallback uses the original
     // PP_FP one-step kernel. Explicit PPFP_TEAM_T always forces C1Trimmed.
     Result r;
-    if(naive) r=resident(s,state);
+    if(naive) r=resident(s,state,true);
     else {
+        const auto setup=Clock::now();
         Device a(state.size()),b(state.size());
         Event begin,end;
         Stream st;
@@ -46,6 +47,7 @@ Result team_resident(Shape s,std::vector<float>& state,std::size_t cap,int depth
         CUDA(cudaStreamSynchronize(st.s));
         auto* in=a.p;auto* out=b.p;
         const auto t=Clock::now();
+        r.team_setup_ms=std::chrono::duration<double,std::milli>(t-setup).count();
         begin.record(st);
         for(int left=s.steps;left>0;) {
             const auto batch=std::min(depth,left);
@@ -56,7 +58,9 @@ Result team_resident(Shape s,std::vector<float>& state,std::size_t cap,int depth
         end.record(st);
         CUDA(cudaStreamSynchronize(st.s));
         r.ms=since(t); r.kernel=elapsed(begin,end);
+        const auto gather=Clock::now();
         CUDA(cudaMemcpy(state.data(),in,bytes,cudaMemcpyDeviceToHost));
+        r.team_gather_ms=since(gather);
         r.gpu_plane_updates=static_cast<long long>(s.nz-2)*s.steps;
     }
     r.team_t=naive?1:depth;
@@ -66,6 +70,7 @@ Result team_resident(Shape s,std::vector<float>& state,std::size_t cap,int depth
 }
 
 Result team_hybrid(Shape s,std::vector<float>& state,std::size_t cap,int depth,int k) {
+    const auto setup=Clock::now();
     // Global CPU ownership [1,k], GPU ownership [k+1,NZ-2]. At T=2 the
     // innermost ghost is advanced redundantly for the intermediate step.
     // Only owned planes are gathered: no artificial face is a physical seam.
@@ -96,6 +101,7 @@ Result team_hybrid(Shape s,std::vector<float>& state,std::size_t cap,int depth,i
     r.ooc_h2d=2*m*sizeof(float);
 
     const auto start=Clock::now();
+    r.team_setup_ms=std::chrono::duration<double,std::milli>(start-setup).count();
     for(int left=s.steps;left>0;) {
         const int batch=std::min(depth,left);
         const bool exchange=left!=s.steps; // initial upload includes depth old layers
@@ -151,10 +157,12 @@ Result team_hybrid(Shape s,std::vector<float>& state,std::size_t cap,int depth,i
     r.ms=since(start);
     r.halo_copy=r.h2d+r.d2h;
     r.cpu=r.cpu_interior+r.cpu_edge;
+    const auto gather=Clock::now();
     for(int f=0;f<2;++f) {
         std::memcpy(state.data()+f*n+p,front.data()+f*h+p,k*b);
         CUDA(cudaMemcpy(state.data()+f*n+p*(k+1),in+f*m+p*depth,owned*b,cudaMemcpyDeviceToHost));
     }
+    r.team_gather_ms=since(gather);
     r.ooc_d2h+=2*owned*b;
     return r;
 }

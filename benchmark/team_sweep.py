@@ -147,7 +147,7 @@ def summarize(name, rows, eligible, trials):
     return candidate
 
 
-def measure(a, writer, file, tmp, name, dims, depth, cut, t, smoke=False, large=False, estimate=None):
+def measure(a, writer, file, tmp, name, dims, depth, cut, t, smoke=False, large=False, estimate=None, fixed_protocol=False):
     x, y, z, steps = dims
     per_z = 16*x*y
     cap = per_z*depth
@@ -175,7 +175,7 @@ def measure(a, writer, file, tmp, name, dims, depth, cut, t, smoke=False, large=
         print("256^3: full-domain perturbation, not historical R14 input")
     # Select one cut and tail depth using separate, validated, unscored runs.
     tail_t = t
-    if not smoke:
+    if not smoke and not fixed_protocol:
         for mode, choices in ((HYB, sorted({cut, estimate})), (TAIL, [1, 2])):
             if mode not in modes or len(choices) == 1:
                 continue
@@ -202,7 +202,7 @@ def measure(a, writer, file, tmp, name, dims, depth, cut, t, smoke=False, large=
     trials = 1 if smoke else a.repeat
     safe, total = None, None
     for trial in range(0 if smoke else -1, trials):
-        idx = trial % len(modes)
+        idx = (trial + (a.pair_index if fixed_protocol else 0)) % len(modes)
         for mode in modes[idx:] + modes[:idx]:
             options = env.copy()
             budget = max(z*per_z, cap) if mode == GPU else cap
@@ -214,6 +214,10 @@ def measure(a, writer, file, tmp, name, dims, depth, cut, t, smoke=False, large=
                 options["PPFP_TEAM_T"] = str(tail_t)
             m, wall = run(a.exe, mode, dims, src, dst, options, a.timeout)
             validate(m, mode, dims, cut, budget)
+            if fixed_protocol:
+                if int(m["TEAM_T"]) != t:
+                    raise RuntimeError(f"{mode} fell back from T={t}: do not compare this run")
+                check_ten_capacity(int(m["CUDA_FREE_BYTES"]), int(m["CUDA_TOTAL_BYTES"]))
             if mode == GPU and steps:
                 safe, total = int(m["CUDA_FREE_BYTES"]), int(m["CUDA_TOTAL_BYTES"])
             if large:
@@ -247,6 +251,21 @@ def measure(a, writer, file, tmp, name, dims, depth, cut, t, smoke=False, large=
               + (" above-budget anchor" if mode == GPU and z > depth else ""))
     if smoke:
         return safe, total
+    if fixed_protocol:
+        by_mode = {r["mode"]: r for r in rows}
+        for r in by_mode.values():
+            m = json.loads(r["metrics_json"])
+            extra = r["ready_ms"] - r["solver_ms"]
+            print(f"{r['mode']} non-loop READY_MS-TIME_MS={extra:.3f} ms "
+                  "(setup, final gather, teardown; excludes file I/O and context init)")
+            if "TEAM_SETUP_MS" in m and "TEAM_GATHER_MS" in m:
+                setup, gather = float(m["TEAM_SETUP_MS"]), float(m["TEAM_GATHER_MS"])
+                print(f"{r['mode']} setup={setup:.3f} ms gather={gather:.3f} ms "
+                      f"other non-loop={extra-setup-gather:.3f} ms")
+        ratio = by_mode[TAIL]["ready_ms"]/by_mode[HYB]["ready_ms"]
+        print(f"One scored pair: {TAIL}/{HYB} READY_MS={ratio:.4f}x; "
+              "report this as a screen, not an independently reproduced speedup.")
+        return False
     return summarize(name, rows, eligible, trials)
 
 
@@ -298,6 +317,46 @@ def physical_plan(free, total, sizes=None):
                 cap_bytes=depth * per_z, cap_planes=depth, first_overflow_z=first, cases=cases)
 
 
+TEN_DIMS = (1024, 1024, 2007, 10)
+TEN_CAP = 32598130688
+TEN_CUT = 65
+TEN_DEPTH = 2
+TEN_PLANE_BYTES = 16 * TEN_DIMS[0] * TEN_DIMS[1]
+TEN_HEADROOM = 256 * MiB
+
+
+def check_ten_capacity(free, total):
+    layout = TEN_PLANE_BYTES * TEN_DIMS[2]
+    if not 0 < free <= total:
+        raise RuntimeError(f"Invalid CUDA memory observation: free={free} total={total}")
+    if total >= layout:
+        raise RuntimeError(f"Z=2007 is not physical overflow: layout={layout} CUDA total={total}")
+    if free < TEN_CAP + TEN_HEADROOM:
+        raise RuntimeError(f"Z=2007 fixed cap={TEN_CAP} plus {TEN_HEADROOM} headroom unavailable: "
+                           f"free={free}; retry on another idle GPU, do not lower the cap")
+
+
+def ten_run(a, writer, f, tmp, free, total):
+    check_ten_capacity(free, total)
+    x, y, z, steps = TEN_DIMS
+    layout = TEN_PLANE_BYTES * z
+    depth = TEN_CAP // TEN_PLANE_BYTES
+    plan = dict(nx=x, ny=y, nz=z, steps=steps, cap_bytes=TEN_CAP, cpu_planes=TEN_CUT,
+                team_t=TEN_DEPTH, headroom_bytes=TEN_HEADROOM, layout_bytes=layout,
+                observed_free_bytes=free, reported_total_bytes=total,
+                pair_index=a.pair_index, warmup_pairs=1, scored_pairs=1, validation="SAMPLE_FP64",
+                protocol="locked ten-step versus existing 2-step physical overflow")
+    (a.out / "physical-plan.json").write_text(json.dumps(plan, indent=2) + "\n")
+    print(f"Physical overflow: {x}x{y}x{z}, {steps} steps, fixed cap={TEN_CAP}, "
+          f"T={TEN_DEPTH}, CPU k={TEN_CUT}; pair {a.pair_index+1}")
+    if os.getenv("TEAM_PLAN_ONLY") == "1":
+        print("Stopped after live plan; no large input or measured trials.")
+        return
+    preflight(a.scratch, layout, large=True)
+    measure(a, writer, f, tmp, f"{x}x{y}x{z}-physical-overflow", TEN_DIMS, depth,
+            TEN_CUT, TEN_DEPTH, large=True, fixed_protocol=True)
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--exe", type=Path, required=True)
@@ -305,10 +364,13 @@ def main():
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--repeat", type=int, default=5)
     p.add_argument("--timeout", type=int, default=600)
-    p.add_argument("--suite", choices=("smoke", "quick", "large", "physical"), default="quick")
+    p.add_argument("--suite", choices=("smoke", "quick", "large", "physical", "ten"), default="quick")
+    p.add_argument("--pair-index", type=int, default=0)
     a = p.parse_args()
     if a.repeat < 1 or a.timeout < 1 or not a.scratch.is_dir():
         p.error("positive repeat/timeout and existing scratch directory required")
+    if a.suite == "ten" and (a.repeat != 1 or a.pair_index < 0):
+        p.error("the ten-step protocol requires one pair per allocation (--repeat 1)")
     a.exe = a.exe.resolve()
     a.out.mkdir(exist_ok=True, parents=True)
     fields = ("case nx ny nz steps mode trial target_t cap_bytes eligible_gpu cpu_planes ready_ms solver_ms "
@@ -330,6 +392,9 @@ def main():
         a.free = free
         print(f"Post-context free={free/MiB:.1f} MiB, total={total/MiB:.1f} MiB")
         if a.suite == "smoke":
+            return
+        if a.suite == "ten":
+            ten_run(a, writer, f, tmp, free, total)
             return
         physical = a.suite == "physical"
         large = physical or a.suite == "large"

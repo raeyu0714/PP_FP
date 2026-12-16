@@ -123,7 +123,8 @@ int main(int argc,char** argv) try {
              <<"\nCPU_PLANE_UPDATES="<<r.cpu_plane_updates<<"\nGPU_PLANE_UPDATES="<<r.gpu_plane_updates<<'\n';
     if(team||mode=="cpu") std::cout<<"READY_MS="<<r.ready_ms<<'\n';
     if(team) std::cout<<"OOC_TAIL_PLANES="<<r.ooc_tail<<"\nTEAM_T="<<r.team_t<<"\nCUDA_FREE_BYTES="<<r.cuda_free
-                      <<"\nCUDA_TOTAL_BYTES="<<r.cuda_total<<'\n';
+                      <<"\nCUDA_TOTAL_BYTES="<<r.cuda_total
+                      <<"\nTEAM_SETUP_MS="<<r.team_setup_ms<<"\nTEAM_GATHER_MS="<<r.team_gather_ms<<'\n';
     if(mode=="gpu-ooc"||team)
         std::cout<<"OOC_CAP_BYTES="<<r.ooc_cap<<"\nOOC_DEVICE_BYTES="<<r.ooc_device
                  <<"\nOOC_SLAB_PLANES="<<r.ooc_core<<"\nOOC_SLABS="<<r.ooc_slabs
