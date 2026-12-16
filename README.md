@@ -174,6 +174,57 @@ override `/tmp`. Keep the measured ready, loop, and process wall scopes separate
 the result compares these fixed T=2 implementations, not every possible GPU-only
 implementation. Existing `team ten` and its output format remain unchanged.
 
+### Big experiment: 34/36/48 GiB and time-budgeted long 48 GiB
+
+```bash
+CPUS=2 bash scripts/bench.sh team big       # stop at the first failed stage
+```
+
+This sequential campaign requests separate Slurm allocations, each at most
+five minutes with two CPUs and 96 GiB host RAM by default. It first runs the
+existing **file-based** 34 GiB report holdout unchanged. It then tests **generated
+in memory** 36 GiB (1024×1024×2304) and 48 GiB (1024×1024×3072), both 10 steps,
+one warm-up pair and one scored pair per allocation. Both implementations use
+T=2 and the same 32,598,130,688-byte device buffer budget. The minimum Hybrid
+cuts are 362 and 1130 CPU-owned planes, versus the GPU-only resident-tail
+implementation under the same cap. Do not infer a size-only effect between
+the file-based and generated inputs; use the 36/48 pair for same-protocol scaling.
+
+The short 48 GiB measurements set a **common even step count** for the long
+48 GiB experiment. The planner targets about 180 seconds of pure GPU solver
+loop time where possible, but can lower it if either mode's estimated complete
+process time would exceed 220 seconds with safety factors. Each long
+allocation runs only one full-size timed process; its smoke gate uses a tiny
+grid, not a giant warm-up. There is no guarantee a particular wall time will
+be reached. The launcher refuses to start when its predicted process cannot
+fit the remaining job deadline. Compare `READY_MS`, loop `TIME_MS`, and
+cold process elapsed separately; input generation and spot checking are not
+part of solver-ready time.
+
+Generated runs preflight strict overflow, CUDA free memory (fixed cap plus
+256 MiB), and job RAM/cgroups after a tiny generated smoke run. Budget roughly
+47 GiB host availability for 36 GiB and 62 GiB for 48 GiB. They create no
+large scratch files; the original 34 GiB holdout still needs file scratch and
+may use `TEAM_SCRATCH`. Short generated runs validate sampled points against
+FP64; long runs check finiteness and fixed boundaries at selected points and
+compare deterministic common-site values across modes, **not FP64** or whole-grid
+equality. A single scored pair is a screen, not a final speed claim.
+
+Use `big over`, `big 36`, or `big 48` for separate stages. To resume the long
+stage from a matching checkout and prior generated 48 GiB short result:
+
+```bash
+CPUS=2 TEAM_BIG_CALIBRATION=/path/to/48_p1/result.json bash scripts/bench.sh team big long48
+```
+
+`TEAM_ALLOCATIONS` (1–5) repeats each stage; `TEAM_MEM` can adjust the host RAM
+request. A separately started short run must be from the same commit and
+protocol. `TEAM_PLAN_ONLY=1` runs only small capacity/validation probes; it
+does not spend the calibration or long budget. Find `big.csv`, raw logs,
+`result.json`, the computed `long48-plan.json`, and paired comparison JSON
+under the printed `results/*_team_big_*/` campaign directory. For the file-based
+holdout use the report path printed in `over34-launch.log`.
+
 ## GPU4: submit like PP-HW4
 
 From the PP_FP checkout on the GPU4 login node:

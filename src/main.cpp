@@ -1,4 +1,5 @@
 #include "solver.hpp"
+#include "generated.hpp"
 #include <algorithm>
 #include <charconv>
 #include <fstream>
@@ -79,12 +80,28 @@ int main(int argc,char** argv) try {
     const Shape s{integer(argv[2],3),integer(argv[3],3),integer(argv[4],3),integer(argv[5],0)};
     const auto limit=std::size_t(std::numeric_limits<std::streamsize>::max())/(2*sizeof(double));
     if(std::size_t(s.nx)>limit/std::size_t(s.ny)/std::size_t(s.nz)) throw std::runtime_error("grid too large");
+    const bool generate=std::strcmp(argv[6],"@generated")==0;
+    const bool sample=std::strcmp(argv[7],"@validate")==0;
+    if(generate!=sample|| (generate&&!team&&mode!="cpu"))
+        throw std::runtime_error("@generated @validate must be paired and used with a team mode or cpu");
+    int planned_cut=0;
+    if(generate)
+        if(const char* cut=std::getenv("PPFP_VALIDATION_CUT")) {
+            planned_cut=integer(cut,0);
+            if(planned_cut>s.nz-3) throw std::invalid_argument("PPFP_VALIDATION_CUT exceeds interior split");
+        }
     const auto n=volume(s);
     const auto bytes=static_cast<std::streamsize>(2*n*sizeof(float));
-    std::ifstream input(argv[6],std::ios::binary|std::ios::ate);
-    if(input.tellg()!=bytes) throw std::runtime_error("input missing or size does not match grid");
-    std::vector<float> state(2*n);
-    if(!input.seekg(0).read(reinterpret_cast<char*>(state.data()),bytes)) throw std::runtime_error("input read failed");
+    std::vector<float> state;
+    if(generate) {
+        state.resize(2*n);
+        generated::fill(s,state);
+    } else {
+        std::ifstream input(argv[6],std::ios::binary|std::ios::ate);
+        if(input.tellg()!=bytes) throw std::runtime_error("input missing or size does not match grid");
+        state.resize(2*n);
+        if(!input.seekg(0).read(reinterpret_cast<char*>(state.data()),bytes)) throw std::runtime_error("input read failed");
+    }
     Result r;
     if(mode=="reference") {
         std::vector<double> a(state.begin(),state.end()),b=a;
@@ -107,7 +124,7 @@ int main(int argc,char** argv) try {
             r=solve_cuda(s,mode,state,fixed);
         }
         if(mode=="cpu") r.ready_ms=since(ready);
-        save(argv[7],state);
+        if(!sample)save(argv[7],state);
     }
     std::cout<<std::fixed<<std::setprecision(8)
              <<"TIME_MS="<<std::max(r.ms,.00000001)<<'\n'
@@ -129,6 +146,7 @@ int main(int argc,char** argv) try {
         std::cout<<"OOC_CAP_BYTES="<<r.ooc_cap<<"\nOOC_DEVICE_BYTES="<<r.ooc_device
                  <<"\nOOC_SLAB_PLANES="<<r.ooc_core<<"\nOOC_SLABS="<<r.ooc_slabs
                  <<"\nOOC_H2D_BYTES="<<r.ooc_h2d<<"\nOOC_D2H_BYTES="<<r.ooc_d2h<<'\n';
+    if(sample)generated::validate(std::cout,s,state,r,planned_cut);
     return 0;
 } catch(const std::exception& e) {
     std::cerr<<"ppfp: "<<e.what()<<'\n';

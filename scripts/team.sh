@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Use bash scripts/bench.sh team [smoke|quick|large|physical|ten|report].
+# Use bash scripts/bench.sh team [smoke|quick|large|physical|ten|report|big].
 set -euo pipefail
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
 cd "$root"
@@ -28,14 +28,74 @@ stage() {
 if [[ ${1:-} != --inside ]]; then
   suite=${1:-quick}
   usage() {
-    echo 'Usage: bash scripts/bench.sh team [smoke|quick|large|physical|ten|report [cal|fit|edge|edge-confirm|edge73|over|all]]' >&2
+    echo 'Usage: bash scripts/bench.sh team [smoke|quick|large|physical|ten|report [cal|fit|edge|edge-confirm|edge73|over|all]|big [all|over|36|48|long48]]' >&2
     exit 2
   }
-  [[ $# -le 2 && $suite =~ ^(smoke|quick|large|physical|ten|report)$ ]] || usage
-  [[ $# -le 1 || $suite == report ]] || usage
+  [[ $# -le 2 && $suite =~ ^(smoke|quick|large|physical|ten|report|big)$ ]] || usage
+  [[ $# -le 1 || $suite == report || $suite == big ]] || usage
   cpus=${CPUS:-2}
   [[ $cpus =~ ^[1-9][0-9]*$ ]] || exit 2
   mkdir -p results
+  if [[ $suite == big ]]; then
+    target=${2:-all}
+    [[ $target =~ ^(all|over|36|48|long48)$ ]] || usage
+    [[ $cpus == 2 ]] || { echo 'team big requires CPUS=2' >&2; exit 2; }
+    export TEAM_ALLOCATIONS=${TEAM_ALLOCATIONS:-1}
+    [[ $TEAM_ALLOCATIONS =~ ^[1-5]$ ]] || { echo 'TEAM_ALLOCATIONS must be 1..5' >&2; exit 2; }
+    [[ ${TEAM_PLAN_ONLY:-0} != 1 ]] || TEAM_ALLOCATIONS=1
+    campaign=$(mktemp -d "$root/results/$(date +%Y%m%d_%H%M%S)_team_big_${target}_XXXXXX")
+    echo "Campaign: $campaign"
+    stage "$cpu" "${PPFP_UPSTREAM_CPU:-}" PPFP_UPSTREAM_CPU
+    stage "$gpu" "${PPFP_UPSTREAM_GPU:-}" PPFP_UPSTREAM_GPU
+    if [[ -d $HOME/pp-fp-runs/numpy-site ]]; then export PYTHONPATH="$HOME/pp-fp-runs/numpy-site${PYTHONPATH:+:$PYTHONPATH}"; fi
+    revision=$(git rev-parse HEAD)
+    big_job() {
+      local dest=$1 phase=$2 pair=$3 mode=${4:-} plan=${5:-} rc=0
+      mkdir -p "$dest"
+      echo "Logs ($phase ${mode:-pair} $((pair+1))): $dest"
+      srun -p "${PARTITION:-nvidia}" -N1 -n1 -c 2 --gres=gpu:nvidia:1 --mem="${TEAM_MEM:-96G}" \
+        -t 00:05:00 bash -l "$root/scripts/team.sh" --inside big "$dest" "$phase" "$pair" "$mode" "$plan" \
+        2>&1 | tee "$dest/srun.log" || rc=$?
+      printf '%s\n' "$rc" > "$dest/run.exit"
+      return "$rc"
+    }
+    if [[ $target == all || $target == over ]]; then
+      # Reuse the frozen 34 GiB holdout without changing its input or checker.
+      bash "$root/scripts/team.sh" report over 2>&1 | tee "$campaign/over34-launch.log"
+    fi
+    calibrations=()
+    for phase in 36 48; do
+      if [[ $target == all || $target == "$phase" ]]; then
+        for (( i=0; i<TEAM_ALLOCATIONS; ++i )); do
+          dest="$campaign/${phase}_p$((i+1))"
+          big_job "$dest" "$phase" "$i"
+          if [[ $phase == 48 ]]; then calibrations+=("$dest/result.json"); fi
+        done
+      fi
+    done
+    if [[ $target == long48 ]]; then
+      calibrations=("$(realpath "${TEAM_BIG_CALIBRATION:?Set TEAM_BIG_CALIBRATION to the generated short-48 result.json}")")
+    fi
+    if [[ $target == long48 || ( $target == all && ${TEAM_PLAN_ONLY:-0} != 1 ) ]]; then
+      plan="$campaign/long48-plan.json"
+      python3 benchmark/team_big.py plan --revision "$revision" --out "$plan" "${calibrations[@]}" | tee "$campaign/long48-plan.log"
+      for (( i=0; i<TEAM_ALLOCATIONS; ++i )); do
+        gpu_out="$campaign/long48_p$((i+1))_gpu"; hybrid_out="$campaign/long48_p$((i+1))_hybrid"
+        if (( i % 2 == 0 )); then
+          big_job "$gpu_out" long48 "$i" gpu-team-tail "$plan"
+          big_job "$hybrid_out" long48 "$i" hybrid-team "$plan"
+        else
+          big_job "$hybrid_out" long48 "$i" hybrid-team "$plan"
+          big_job "$gpu_out" long48 "$i" gpu-team-tail "$plan"
+        fi
+        if [[ ${TEAM_PLAN_ONLY:-0} != 1 ]]; then
+          python3 benchmark/team_big.py compare --out "$campaign/long48_p$((i+1))_comparison.json" \
+            "$gpu_out/result.json" "$hybrid_out/result.json" | tee "$campaign/long48_p$((i+1))_comparison.log"
+        fi
+      done
+    fi
+    exit 0
+  fi
   if [[ $suite == ten || $suite == report ]]; then
     pair_offset=0
     run_suffix=
@@ -94,6 +154,13 @@ if [[ ${1:-} != --inside ]]; then
 fi
 suite=$2
 out=$3
+# Native job clock includes build, smoke, generation and validation.
+if [[ $suite == big ]]; then
+  deadline=$(($(date +%s)+285))
+  if [[ ${SLURM_JOB_END_TIME:-} =~ ^[0-9]+$ ]] && (( SLURM_JOB_END_TIME > 15 && SLURM_JOB_END_TIME-15 < deadline )); then
+    deadline=$((SLURM_JOB_END_TIME-15))
+  fi
+fi
 : "${SLURM_JOB_ID:?Run through bench.sh team inside a Slurm cluster}"
 if ! type module >/dev/null 2>&1; then
   for init in /etc/profile.d/modules.sh /etc/profile.d/lmod.sh; do
@@ -121,6 +188,15 @@ build="$root/build-gpu4/team-$SLURM_JOB_ID"
   cmake --build "$build" -j "$OMP_NUM_THREADS"
   ctest --test-dir "$build" --output-on-failure
 } 2>&1 | tee "$out/build.log"
+if [[ $suite == big ]]; then
+  phase=${4:?missing phase}
+  phase_args=()
+  if [[ $phase == long48 ]]; then phase_args=(--mode "${6:?missing long mode}" --plan "${7:?missing long plan}"); fi
+  python3 -u benchmark/team_big.py run --stage "$phase" --out "$out" --exe "$build/ppfp" \
+    --revision "$(git rev-parse HEAD)" --index "${5:-0}" --timeout "${CASE_TIMEOUT:-260}" \
+    --deadline "$deadline" "${phase_args[@]}" 2>&1 | tee "$out/team.log"
+  exit 0
+fi
 if [[ $suite == ten || $suite == report ]]; then
   dataset_args=()
   if [[ $suite == report ]]; then dataset_args=(--report-case "${5:?missing report dataset}"); fi
