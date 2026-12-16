@@ -1,0 +1,12 @@
+A05 gpu: AC 5 runs median=35.093927 ms
+A05 halo-overlap: AC 5 runs median=38.173997 ms
+A05 halo-early: AC 5 runs median=36.131363 ms
+A05 halo-direct: AC 5 runs median=36.045873 ms
+A05 halo-overlap PACK_MS=0.657356 COMMIT_MS=1.28755 HALO_COPY_MS=3.10602 HALO_WAIT_MS=0.112881 GPU_HALO_GAP_MS=0.208384 GPU_INTERIOR_MS=34.3943 CPU_INTERIOR_MS=8.82427 HALO_BYTES=5.24288e+07
+A05 halo-early PACK_MS=0.660255 COMMIT_MS=1.30584 HALO_COPY_MS=3.04096 HALO_WAIT_MS=0.116201 GPU_HALO_GAP_MS=0.214784 GPU_INTERIOR_MS=34.6023 CPU_INTERIOR_MS=8.27298 HALO_BYTES=5.24288e+07
+A05 halo-direct PACK_MS=0 COMMIT_MS=0 HALO_COPY_MS=3.34 HALO_WAIT_MS=0.11062 GPU_HALO_GAP_MS=0.21392 GPU_INTERIOR_MS=34.551 CPU_INTERIOR_MS=8.42245 HALO_BYTES=5.24288e+07
+A05 paired halo-overlap/halo-early: median=1.0565x range=1.0533..1.0734x
+A05 paired halo-early/halo-direct: median=1.0020x range=0.9886..1.0051x
+A05 paired gpu/halo-early: median=0.9713x range=0.9614..0.9775x
+A05 paired gpu/halo-direct: median=0.9678x range=0.9629..0.9789x
+Saved /home/pp26s108/pp-fp-runs/83fdc52/results/20261216_104451_halo-opt_rE5FKe/halo-opt.csv
