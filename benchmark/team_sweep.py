@@ -272,6 +272,32 @@ def calibrate(a, tmp):
     return share
 
 
+def physical_plan(free, total, sizes=None):
+    """Use post-context free memory for caps; total memory for strict overflow."""
+    per_z = 16 * 1024**2
+    headroom = 512 * MiB
+    depth = (free - headroom) // per_z
+    if not (0 < free <= total and 1024 <= depth <= 2304):
+        raise ValueError("Physical preset needs ~16.5–36.5 GiB free VRAM; use team quick otherwise")
+    first = total // per_z + 1
+    if sizes is None:
+        sizes = [depth - 8, first]
+        if 36 * GiB > total:
+            sizes.append(2304)
+    sizes = sorted(set(sizes))
+    if not sizes or not (16 <= sizes[0] <= sizes[-1] <= 2560):
+        raise ValueError("Physical preset supports Z=16..2560; choose TEAM_Z or another GPU")
+    cases = []
+    for z in sizes:
+        size = per_z * z
+        kind = ("resident" if z <= depth else
+                "physical-overflow" if size > total else "budget-spill")
+        cases.append(dict(z=z, layout_bytes=size, kind=kind,
+                          eligible_gpu=GPU if kind == "resident" else TAIL))
+    return dict(observed_free_bytes=free, reported_total_bytes=total, headroom_bytes=headroom,
+                cap_bytes=depth * per_z, cap_planes=depth, first_overflow_z=first, cases=cases)
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--exe", type=Path, required=True)
@@ -279,7 +305,7 @@ def main():
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--repeat", type=int, default=5)
     p.add_argument("--timeout", type=int, default=600)
-    p.add_argument("--suite", choices=("smoke", "quick", "large"), default="quick")
+    p.add_argument("--suite", choices=("smoke", "quick", "large", "physical"), default="quick")
     a = p.parse_args()
     if a.repeat < 1 or a.timeout < 1 or not a.scratch.is_dir():
         p.error("positive repeat/timeout and existing scratch directory required")
@@ -305,13 +331,30 @@ def main():
         print(f"Post-context free={free/MiB:.1f} MiB, total={total/MiB:.1f} MiB")
         if a.suite == "smoke":
             return
-        large = a.suite == "large"
+        physical = a.suite == "physical"
+        large = physical or a.suite == "large"
         steps = int(os.getenv("TEAM_STEPS", "10"))
         if not 2 <= steps <= (20 if large else 100):
             p.error("TEAM_STEPS must be 2..100 for quick, 2..20 for large")
         side = 1024 if large else 256
         per_z = 16*side*side
-        if large:
+        z_override = os.getenv("TEAM_Z")
+        if physical:
+            override = list(map(int, z_override.split(","))) if z_override else None
+            plan = physical_plan(free, total, override)
+            plan.update(nx=side, ny=side, steps=steps, trials=a.repeat, validation="SAMPLE_FP64")
+            depth = plan["cap_planes"]
+            sizes = [c["z"] for c in plan["cases"]]
+            (a.out / "physical-plan.json").write_text(json.dumps(plan, indent=2) + "\n")
+            print(f"Physical sweep cap={plan['cap_bytes']/GiB:.3f} GiB ({depth} planes), "
+                  f"first strictly oversized Z={plan['first_overflow_z']}")
+            for c in plan["cases"]:
+                print(f"Planned Z={c['z']}: {c['layout_bytes']/GiB:.3f} GiB "
+                      f"{c['kind']}, compare {c['eligible_gpu']} vs {HYB}")
+            if os.getenv("TEAM_PLAN_ONLY") == "1":
+                print("Stopped after live plan; no large input or measured trials.")
+                return
+        elif large:
             depth = (free-512*MiB)//per_z
             if not 1024 <= depth <= 2304:
                 raise RuntimeError("Large preset requires ~16.5–36.5 GiB free VRAM; use team quick.")
@@ -320,16 +363,22 @@ def main():
             depth, sizes = 224, [128, 224, 228, 256]
             if free < (max(sizes)+128)*per_z:
                 raise RuntimeError("Insufficient VRAM even for quick test.")
-        if os.getenv("TEAM_Z"):
-            sizes = sorted(set(map(int, os.environ["TEAM_Z"].split(","))))
+        if z_override and not physical:
+            sizes = sorted(set(map(int, z_override.split(","))))
             if min(sizes) < 16 or max(sizes) > (2560 if large else 512):
                 raise ValueError("TEAM_Z outside supported range")
             if not large and free < (max(sizes)+128)*per_z:
                 raise RuntimeError("Not enough VRAM for quick above-budget anchors.")
-        preflight(a.scratch, max(per_z*max(sizes), 128*MiB), large)
+        # The physical suite can finish a smaller case even if a larger one
+        # runs out of capacity; check each before writing, not after filling.
+        preflight(a.scratch, 128*MiB if physical else max(per_z*max(sizes), 128*MiB),
+                  large and not physical)
         share = calibrate(a, tmp)
         wins = []
         for z in sizes:
+            if physical:
+                print(f"Preflight before Z={z}, {per_z*z/GiB:.3f} GiB full layout")
+                preflight(a.scratch, per_z*z, large=True)
             cap_kind = "resident" if z <= depth else ("physical-overflow" if z*per_z > total else "budget-spill")
             name = f"{side}x{side}x{z}-{cap_kind}"
             # T=2 GPU slab includes one additional halo plane at the internal cut.
@@ -338,6 +387,9 @@ def main():
             if measure(a, writer, f, tmp, name, (side, side, z, steps), depth, k_min, 2,
                        large=large, estimate=estimate):
                 wins.append(z)
+            if physical:
+                for fname in ("in.bin", "out.bin"):
+                    (tmp / fname).unlink(missing_ok=True)
         print(f"Screened Z={sizes}, candidate Z={wins}; no interpolation. "
               "Repeat candidates independently before claiming an interval.")
 

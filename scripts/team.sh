@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Use bash scripts/bench.sh team [smoke|quick|large].
+# Use bash scripts/bench.sh team [smoke|quick|large|physical].
 set -euo pipefail
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
 cd "$root"
@@ -27,7 +27,7 @@ stage() {
 }
 if [[ ${1:-} != --inside ]]; then
   suite=${1:-quick}
-  [[ $# -le 1 && $suite =~ ^(smoke|quick|large)$ ]] || { echo 'Usage: bash scripts/bench.sh team [smoke|quick|large]' >&2; exit 2; }
+  [[ $# -le 1 && $suite =~ ^(smoke|quick|large|physical)$ ]] || { echo 'Usage: bash scripts/bench.sh team [smoke|quick|large|physical]' >&2; exit 2; }
   cpus=${CPUS:-2}
   [[ $cpus =~ ^[1-9][0-9]*$ ]] || exit 2
   mkdir -p results
@@ -37,7 +37,7 @@ if [[ ${1:-} != --inside ]]; then
   stage "$gpu" "${PPFP_UPSTREAM_GPU:-}" PPFP_UPSTREAM_GPU
   mem=()
   wall=00:12:00
-  if [[ $suite == large ]]; then wall=01:30:00; mem=(--mem="${TEAM_MEM:-64G}"); fi
+  if [[ $suite == large || ( $suite == physical && ${TEAM_PLAN_ONLY:-0} != 1 ) ]]; then wall=01:30:00; mem=(--mem="${TEAM_MEM:-64G}"); fi
   rc=0
   srun -p "${PARTITION:-nvidia}" -N1 -n1 -c "$cpus" --gres=gpu:nvidia:1 "${mem[@]}" \
     -t "${WALLTIME:-$wall}" bash -l "$root/scripts/team.sh" --inside "$suite" "$out" \

@@ -45,7 +45,7 @@ below do not change.
   At least five paired trials, all wins, and median GPU-ready/Hybrid-ready ≥1.10×
   flags a **candidate**. Repeat in another allocation before claiming a crossover.
   `TRIALS` changes the count; `TEAM_Z=224,225,226` refines a range.
-  `TEAM_STEPS` overrides 10 steps (2–100 quick, 2–20 large).
+  `TEAM_STEPS` overrides 10 steps (2–100 quick, 2–20 large/physical).
 
 **Large is opt-in**: first check the job RAM limit and user scratch quota. Use
 node-local scratch; this benchmark writes many GiB per trial. Example:
@@ -64,6 +64,41 @@ Set `TEAM_SCRATCH` to override Slurm scratch. Quotas are site-specific.
 Large rows are **SAMPLE_FP64 only**: independent FP64 dependency cubes check selected
 points on fixed faces, in the interior and across seams. Errors outside sampled
 points are not ruled out. The mandatory small gate still uses full FP64.
+
+### Focused real VRAM overflow
+
+After the small matched-cap test, use the dedicated physical suite rather than
+rerunning the emulated capacity sweep:
+
+```bash
+CPUS=2 TEAM_MEM=64G bash scripts/bench.sh team physical
+```
+
+It runs the mandatory small FP64 smoke gate, measures actual memory, and uses
+1024² XY with three default Z points: 8 planes below the safe fit limit, the
+first plane count strictly above **CUDA-reported total VRAM**, and 2304 (36 GiB)
+if the latter is also oversized and distinct. These sizes describe requested
+FP32 U/V double buffers, not necessarily the minimum memory for every possible
+GPU implementation. The common budget is post-context free memory minus 512 MiB,
+rounded down to complete planes. The below-limit control uses optimized
+resident GPU; actual overflow compares the GPU with only its tail streamed
+against Hybrid under the same cap. Both are the same team solver as above.
+
+Set `TEAM_SCRATCH` to node-visible scratch with enough quota (about 40 GiB free
+for the 36 GiB case), and allow at least 47 GiB available RAM for that case
+before headroom from other jobs (more for tmpfs). The test checks available
+RAM and free disk before each size and removes that size's temporary files
+before advancing. It cannot infer per-user filesystem quota. An insufficient
+resource or validation error stops the sweep; any finished CSV rows remain.
+
+`TEAM_PLAN_ONLY=1` runs the build and mandatory smoke and records the
+live plan without creating large inputs or requesting the large RAM budget.
+`TEAM_Z` lets you select points for a second allocation. `TEAM_STEPS`, `TRIALS`,
+`WALLTIME`, and `CASE_TIMEOUT` remain available. Check
+`results/*_team_physical_*/physical-plan.json`, `team.csv`, and `team.log`.
+As with `team large`, physical rows use sampled FP64 (including seams), not
+full-grid verification. Use `READY_MS` and paired repeats to assess performance;
+file I/O is not included in that timing.
 
 ## GPU4: submit like PP-HW4
 
