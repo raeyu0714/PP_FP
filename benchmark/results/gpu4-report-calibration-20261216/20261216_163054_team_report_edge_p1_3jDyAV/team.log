@@ -1,0 +1,42 @@
+zero T0 gpu-team-tail cap=0.00694275MiB k=0 ready/solve/process ms=0.003/0.000/244.706 FULL_FP64 H2D/D2H MiB=0.00/0.00 GPU/CPU ms=0.000/0.000
+zero T0 hybrid-team cap=0.00694275MiB k=4 ready/solve/process ms=0.002/0.000/230.060 FULL_FP64 H2D/D2H MiB=0.00/0.00 GPU/CPU ms=0.000/0.000
+zero T0 gpu-team cap=0.00694275MiB k=0 ready/solve/process ms=0.001/0.000/228.343 FULL_FP64 H2D/D2H MiB=0.00/0.00 GPU/CPU ms=0.000/0.000 above-budget anchor
+zero T- cpu cap=0.00694275MiB k=0 ready/solve/process ms=0.004/0.000/3.946 FULL_FP64 H2D/D2H MiB=0.00/0.00 GPU/CPU ms=0.000/0.000
+left T1 gpu-team-tail cap=0.00694275MiB k=0 ready/solve/process ms=3.157/0.589/252.909 FULL_FP64 H2D/D2H MiB=0.01/0.00 GPU/CPU ms=0.387/0.000
+left T1 hybrid-team cap=0.00694275MiB k=4 ready/solve/process ms=3.117/0.509/195.694 FULL_FP64 H2D/D2H MiB=0.00/0.00 GPU/CPU ms=0.347/0.150
+left T1 gpu-team cap=0.00694275MiB k=0 ready/solve/process ms=0.748/0.353/223.145 FULL_FP64 H2D/D2H MiB=0.00/0.00 GPU/CPU ms=0.346/0.000 above-budget anchor
+left T- cpu cap=0.00694275MiB k=0 ready/solve/process ms=0.103/0.099/4.022 FULL_FP64 H2D/D2H MiB=0.00/0.00 GPU/CPU ms=0.000/0.099
+right T1 gpu-team-tail cap=0.00694275MiB k=0 ready/solve/process ms=3.429/0.916/218.626 FULL_FP64 H2D/D2H MiB=0.02/0.01 GPU/CPU ms=0.539/0.000
+right T1 hybrid-team cap=0.00694275MiB k=4 ready/solve/process ms=2.602/0.448/228.135 FULL_FP64 H2D/D2H MiB=0.00/0.00 GPU/CPU ms=0.309/0.110
+right T1 gpu-team cap=0.00694275MiB k=0 ready/solve/process ms=0.588/0.300/222.352 FULL_FP64 H2D/D2H MiB=0.00/0.00 GPU/CPU ms=0.293/0.000 above-budget anchor
+right T- cpu cap=0.00694275MiB k=0 ready/solve/process ms=0.144/0.139/3.566 FULL_FP64 H2D/D2H MiB=0.00/0.00 GPU/CPU ms=0.000/0.139
+right T2 gpu-team-tail cap=0.00747681MiB k=0 ready/solve/process ms=3.442/0.572/225.498 FULL_FP64 H2D/D2H MiB=0.01/0.00 GPU/CPU ms=0.461/0.000
+right T2 hybrid-team cap=0.00747681MiB k=4 ready/solve/process ms=3.380/0.569/227.108 FULL_FP64 H2D/D2H MiB=0.00/0.00 GPU/CPU ms=0.398/0.152
+right T2 gpu-team cap=0.00747681MiB k=0 ready/solve/process ms=1.438/0.860/233.507 FULL_FP64 H2D/D2H MiB=0.00/0.00 GPU/CPU ms=0.851/0.000 above-budget anchor
+right T- cpu cap=0.00747681MiB k=0 ready/solve/process ms=0.108/0.104/4.556 FULL_FP64 H2D/D2H MiB=0.00/0.00 GPU/CPU ms=0.000/0.104
+odd T1 gpu-team-tail cap=0.0799408MiB k=0 ready/solve/process ms=4.048/1.867/218.223 FULL_FP64 H2D/D2H MiB=0.65/0.23 GPU/CPU ms=0.658/0.000
+odd T1 hybrid-team cap=0.0799408MiB k=4 ready/solve/process ms=2.721/0.589/234.186 FULL_FP64 H2D/D2H MiB=0.06/0.05 GPU/CPU ms=0.360/0.137
+odd T1 gpu-team cap=0.0799408MiB k=0 ready/solve/process ms=0.667/0.334/224.870 FULL_FP64 H2D/D2H MiB=0.05/0.05 GPU/CPU ms=0.327/0.000 above-budget anchor
+odd T- cpu cap=0.0799408MiB k=0 ready/solve/process ms=0.267/0.228/6.708 FULL_FP64 H2D/D2H MiB=0.00/0.00 GPU/CPU ms=0.000/0.228
+odd T2 gpu-team-tail cap=0.0860901MiB k=0 ready/solve/process ms=3.084/0.915/220.438 FULL_FP64 H2D/D2H MiB=0.33/0.14 GPU/CPU ms=0.501/0.000
+odd T2 hybrid-team cap=0.0860901MiB k=4 ready/solve/process ms=3.102/0.683/227.233 FULL_FP64 H2D/D2H MiB=0.06/0.05 GPU/CPU ms=0.427/0.187
+odd T2 gpu-team cap=0.0860901MiB k=0 ready/solve/process ms=0.599/0.317/213.223 FULL_FP64 H2D/D2H MiB=0.05/0.05 GPU/CPU ms=0.311/0.000 above-budget anchor
+odd T- cpu cap=0.0860901MiB k=0 ready/solve/process ms=0.156/0.125/3.466 FULL_FP64 H2D/D2H MiB=0.00/0.00 GPU/CPU ms=0.000/0.125
+even T1 gpu-team-tail cap=0.144196MiB k=0 ready/solve/process ms=11.908/2.446/218.477 FULL_FP64 H2D/D2H MiB=1.44/0.52 GPU/CPU ms=0.805/0.000
+even T1 hybrid-team cap=0.144196MiB k=4 ready/solve/process ms=2.819/0.641/174.803 FULL_FP64 H2D/D2H MiB=0.12/0.11 GPU/CPU ms=0.387/0.133
+even T1 gpu-team cap=0.144196MiB k=0 ready/solve/process ms=0.603/0.327/205.571 FULL_FP64 H2D/D2H MiB=0.09/0.09 GPU/CPU ms=0.321/0.000 above-budget anchor
+even T- cpu cap=0.144196MiB k=0 ready/solve/process ms=0.237/0.186/4.036 FULL_FP64 H2D/D2H MiB=0.00/0.00 GPU/CPU ms=0.000/0.186
+even T2 gpu-team-tail cap=0.153809MiB k=0 ready/solve/process ms=3.351/1.203/249.507 FULL_FP64 H2D/D2H MiB=1.10/0.39 GPU/CPU ms=0.665/0.000
+even T2 hybrid-team cap=0.153809MiB k=4 ready/solve/process ms=2.643/0.537/311.885 FULL_FP64 H2D/D2H MiB=0.12/0.10 GPU/CPU ms=0.355/0.142
+even T2 gpu-team cap=0.153809MiB k=0 ready/solve/process ms=0.607/0.330/209.654 FULL_FP64 H2D/D2H MiB=0.09/0.09 GPU/CPU ms=0.324/0.000 above-budget anchor
+even T- cpu cap=0.153809MiB k=0 ready/solve/process ms=0.230/0.183/4.095 FULL_FP64 H2D/D2H MiB=0.00/0.00 GPU/CPU ms=0.000/0.183
+Post-context free=31603.6 MiB, total=32110.9 MiB
+EDGE31 (calibration): (1024, 1024, 2007, 10), fixed cap=32598130688, T=2, CPU k=65, GPU=gpu-team-tail; pair 1
+RAM free/required=95.95/75.82 GiB; tmpfs scratch free/required=358.98/34.62 GiB (check user quota separately)
+EDGE31 T2 gpu-team-tail cap=31088MiB k=0 ready/solve/process ms=5926.934/1432.080/26065.984 SAMPLE_FP64 H2D/D2H MiB=21896.00/18640.00 GPU/CPU ms=134.834/0.000
+EDGE31 T2 hybrid-team cap=31088MiB k=65 ready/solve/process ms=5853.841/1180.991/24598.280 SAMPLE_FP64 H2D/D2H MiB=15608.00/15584.00 GPU/CPU ms=126.200/1160.420
+gpu-team-tail non-loop READY_MS-TIME_MS=4494.854 ms (setup, final gather, teardown; excludes file I/O and context init)
+gpu-team-tail setup=2254.445 ms gather=2103.913 ms other non-loop=136.497 ms
+hybrid-team non-loop READY_MS-TIME_MS=4672.849 ms (setup, final gather, teardown; excludes file I/O and context init)
+hybrid-team setup=2484.742 ms gather=2085.783 ms other non-loop=102.325 ms
+One scored pair: gpu-team-tail/hybrid-team READY_MS=1.0125x; report this as a screen, not an independently reproduced speedup.
