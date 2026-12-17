@@ -34,10 +34,24 @@ At 64 GiB, dynamic reduced process wall time as well: 182.66 → 165.57 s (O64A)
 
 The complete screen passed all 30 jobs. The 12-step runs use independent FP64 spot checks. For runs longer than 20 steps, including both 64 GiB cases, validation checks finite values and fixed boundaries at selected sites and compares common sites across modes (24 for the overflow cases), not the full FP64 trajectory. The initial incomplete launcher attempt is not part of the table.
 
-### Experiments still needed
+### Follow-up experiments
 
-1. **Confirm the 64 GiB result first.** Repeat O64A and O64B with the same cap, shapes, 32 steps, seed, and two cores. Retain GPU-tail, static, fixed33, and dynamic with rotated order. Aim for three valid comparisons per shape and report the individual ratios as well as the median. Use fixed33 versus dynamic to check whether the roughly 2% gap persists; do not tune the ratio on the confirmation runs. The archived complete screen used `srun --input=none` to avoid the launcher's early stop; see the [run notes](benchmark/results/gpu4-matrix-screen-20261217/README.md) before repeating.
-2. **Fill the resident Hybrid gap.** Repeat F30A and F30B at their original 30 GiB and 24 steps with GPU-resident and genuine fixed CPU/GPU computation (`hybrid-team`), using a few prespecified small CPU slices and the same memory budget. Do not force artificial spill to run the dynamic mode. The earlier single-shape FIT30 comparison (3.96 s resident, 4.07 s Hybrid) used a different protocol and is not a substitute.
+Run all remaining tests without repeating the completed ten-case screen:
+
+```bash
+TEAM_MATRIX_PLAN=1 bash scripts/bench.sh team matrix followup
+CPUS=2 bash scripts/bench.sh team matrix followup
+```
+
+This launches 36 jobs by default: four GPU-resident/Hybrid jobs at the original
+24-step F30 shapes, then eight same-shape 12-step O64 jobs with independent
+FP64 spot checks, then 24 original 32-step O64 confirmation jobs. The prior
+screen is not included in the three new confirmation runs. Pick an
+individual follow-up case (`F30AH`, `F30BH`, `O64AS`, `O64BS`) if needed.
+The short FP64 checks are not a substitute for the separate 32-step timing.
+
+1. **Confirm the 64 GiB result first.** Repeat O64A and O64B with the same cap, shapes, 32 steps, seed, and two cores. Retain GPU-tail, static, fixed33, and dynamic with rotated order. Aim for three valid comparisons per shape and report the individual ratios as well as the median. Use fixed33 versus dynamic to check whether the roughly 2% gap persists; do not tune the ratio on the confirmation runs. The launcher now disables Slurm stdin forwarding and lists every planned job before submission, so unlaunched rows cannot be mistaken for a complete campaign.
+2. **Fill the resident Hybrid gap.** Repeat F30A and F30B at their original 30 GiB and 24 steps with GPU-resident and genuine fixed CPU/GPU computation (`hybrid-team`), using the same 30 GiB memory budget and prespecified CPU slices (16 Z planes for `F30AH`, 8 for `F30BH`). Do not force artificial spill to run the dynamic mode. The earlier single-shape FIT30 comparison (3.96 s resident, 4.07 s Hybrid) used a different protocol and is not a substitute.
 3. **Strengthen correctness separately from timing.** Run short independent FP64 spot checks on the two 64 GiB geometries before treating the long-run measurements as final. Keep the long-run sampled parity label unchanged.
 
 ## Team crossover experiment (GPU4)
@@ -527,6 +541,7 @@ To rerun only the two 64 GiB shapes, or only one case:
 ```bash
 CPUS=2 bash scripts/bench.sh team matrix confirm
 CPUS=2 bash scripts/bench.sh team matrix O34B
+CPUS=2 bash scripts/bench.sh team matrix followup # outstanding confirmations and controls only
 ```
 
 If the cluster permits longer jobs, set `TEAM_MATRIX_WALLTIME=00:10:00`

@@ -18,7 +18,7 @@ from team_big import (
 )
 
 # Edit neither dimensions nor step count after selecting the report cases.
-CASES = {
+MAIN_CASES = {
     "S1": (256, 256, 256, 12),
     "S2": (256, 256, 256, 120),
     "M1": (512, 512, 512, 120),
@@ -30,6 +30,17 @@ CASES = {
     "O64A": (1024, 1024, 4096, 32),
     "O64B": (1024, 2048, 2048, 32),
 }
+# Separate cohorts: never mix the short O64 validation probe with the original
+# 32-step results, or the F30 Hybrid comparison with the CPU-only control.
+FOLLOWUP_CASES = {
+    "F30AH": MAIN_CASES["F30A"],
+    "F30BH": MAIN_CASES["F30B"],
+    "O64AS": (*MAIN_CASES["O64A"][:3], 12),
+    "O64BS": (*MAIN_CASES["O64B"][:3], 12),
+}
+CASES = {**MAIN_CASES, **FOLLOWUP_CASES}
+FIT_HYBRID_CUTS = {"F30AH": 16, "F30BH": 8}
+
 MODES = {"resident": GPU, "cpu": "cpu", "tail": TAIL, "hybrid": HYB,
          "fixed33": DYN, "dynamic": DYN}
 FIT = ("resident", "cpu")
@@ -47,12 +58,13 @@ def protocol(case):
     layout = z*plane
     overflow = case.startswith("O")
     cap = TEN_CAP if overflow else layout
-    cut = z - cap//plane + 1 if overflow else 0
-    if overflow and not 1 <= cut <= z-3:
+    cut = z - cap//plane + 1 if overflow else FIT_HYBRID_CUTS.get(case, 0)
+    if (overflow or case in FIT_HYBRID_CUTS) and not 1 <= cut <= z-3:
         raise ValueError("invalid static T=2 cut")
+    variants = OVERFLOW if overflow else ("resident", "hybrid") if cut else FIT
     return dict(case=case, nx=x, ny=y, nz=z, steps=steps, layout_bytes=layout,
                 cap_bytes=cap, cut=cut, physical_overflow=overflow,
-                variants=OVERFLOW if overflow else FIT, team_t=2,
+                variants=variants, team_t=2,
                 validation="fp64_spots" if steps <= 20 else "finite_spots")
 
 
@@ -137,7 +149,7 @@ def small_gate(a, p):
     dims = (x, y, z, steps)
     full = 16*x*y*z
     cap = 16*x*y*24 if p["physical_overflow"] else full
-    cut = z - 24 + 1 if p["physical_overflow"] else 0
+    cut = z - 24 + 1 if p["physical_overflow"] else min(p["cut"], z-3)
     reference = measured(a, "resident", dims, cut, full, "smoke-resident")
     if a.variant != "resident":
         # Force deterministic partial CPU work during the tiny dynamic gate.
@@ -362,7 +374,8 @@ def main():
     a = p.parse_args()
     if a.action == "plan":
         requested = a.case or ["all"]
-        chosen = CASES if "all" in requested else dict.fromkeys(requested)
+        chosen = dict.fromkeys(case for key in requested
+                               for case in (MAIN_CASES if key == "all" else (key,)))
         for case, variant in case_plan(chosen, a.index):
             print(f"{case}\t{variant}")
     elif a.action == "run":

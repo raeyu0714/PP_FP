@@ -29,7 +29,7 @@ if [[ ${1:-} != --inside ]]; then
   suite=${1:-quick}
   if [[ $suite == dynamic && $# == 1 ]]; then set -- big dynamic; suite=big; fi
   usage() {
-    echo 'Usage: bash scripts/bench.sh team [smoke|quick|large|physical|ten|report [cal|fit|edge|edge-confirm|edge73|over|all]|big [all|over|36|48|long48]|dynamic|matrix [all|confirm|S1|S2|M1|F30A|F30B|O34A|O34B|O48|O64A|O64B]]' >&2
+    echo 'Usage: bash scripts/bench.sh team [smoke|quick|large|physical|ten|report [cal|fit|edge|edge-confirm|edge73|over|all]|big [all|over|36|48|long48]|dynamic|matrix [all|confirm|followup|S1|S2|M1|F30A|F30B|O34A|O34B|O48|O64A|O64B|F30AH|F30BH|O64AS|O64BS]]' >&2
     exit 2
   }
   [[ $# -le 2 && $suite =~ ^(smoke|quick|large|physical|ten|report|big|matrix)$ ]] || usage
@@ -40,7 +40,10 @@ if [[ ${1:-} != --inside ]]; then
     target=${2:-all}
     [[ $cpus == 2 ]] || { echo 'team matrix requires CPUS=2 for matched comparisons' >&2; exit 2; }
     case_args=(--case "$target")
-    if [[ $target == confirm ]]; then case_args=(--case O64A --case O64B); fi
+    case "$target" in
+      confirm) case_args=(--case O64A --case O64B) ;;
+      followup) case_args=(--case F30AH --case F30BH --case O64AS --case O64BS --case O64A --case O64B) ;;
+    esac
     confirm=${TEAM_MATRIX_CONFIRM:-3}
     [[ $confirm =~ ^[1-5]$ ]] || { echo 'TEAM_MATRIX_CONFIRM must be 1..5' >&2; exit 2; }
     plan_only=${TEAM_MATRIX_PLAN:-${TEAM_PLAN_ONLY:-0}}
@@ -76,20 +79,27 @@ if [[ ${1:-} != --inside ]]; then
     campaign=$(mktemp -d "$root/results/$(date +%Y%m%d_%H%M%S)_team_matrix_${target}_XXXXXX")
     echo "Campaign: $campaign"
     printf 'index\tcase\tvariant\n%s\n' "$plan" > "$campaign/plan.tsv"
-    printf 'index\tcase\tvariant\texit_code\n' > "$campaign/jobs.tsv"
+    # Do not expose a plan input stream to Slurm. Its default input forwarding
+    # can consume pending rows and make a partial campaign look complete.
+    mapfile -t jobs <<< "$plan"
+    {
+      printf 'index\tcase\tvariant\texit_code\n'
+      for row in "${jobs[@]}"; do printf '%s\tPENDING\n' "$row"; done
+    } > "$campaign/jobs.tsv"
     stage "$cpu" "${PPFP_UPSTREAM_CPU:-}" PPFP_UPSTREAM_CPU
     stage "$gpu" "${PPFP_UPSTREAM_GPU:-}" PPFP_UPSTREAM_GPU
     export TEAM_MATRIX_JOB_SECONDS="$wall_seconds"
     comparison=()
     rc_final=0
-    while IFS=$'\t' read -r i case_id variant; do
+    for j in "${!jobs[@]}"; do
+      IFS=$'\t' read -r i case_id variant <<< "${jobs[j]}"
       dest="$campaign/r$((i+1))_${case_id}_${variant}"
       mkdir -p "$dest"
       echo "Logs ($case_id $variant, allocation $((i+1))): $dest"
       rc=0
-      srun -p "${PARTITION:-nvidia}" -N1 -n1 -c 2 --gres=gpu:nvidia:1 --mem="${TEAM_MEM:-96G}" \
+      command srun --input=none -p "${PARTITION:-nvidia}" -N1 -n1 -c 2 --gres=gpu:nvidia:1 --mem="${TEAM_MEM:-96G}" \
         -t "$wall" bash -l "$root/scripts/team.sh" --inside matrix "$dest" "$i" "$case_id" "$variant" \
-        2>&1 | tee "$dest/srun.log" || rc=$?
+        </dev/null 2>&1 | tee "$dest/srun.log" || rc=$?
       if [[ -s $dest/result.json ]]; then
         comparison+=("$dest/result.json")
       elif (( rc == 0 )); then
@@ -97,12 +107,19 @@ if [[ ${1:-} != --inside ]]; then
         rc=1
       fi
       printf '%s\n' "$rc" > "$dest/run.exit"
-      printf '%s\t%s\t%s\t%s\n' "$i" "$case_id" "$variant" "$rc" >> "$campaign/jobs.tsv"
+      # Preserve an entry for every planned job, even if the campaign is interrupted.
+      awk -v entry="$((j+2))" -v rc="$rc" 'BEGIN { FS=OFS="\t" } NR==entry { $4=rc } { print }' \
+        "$campaign/jobs.tsv" > "$campaign/jobs.tsv.tmp"
+      mv "$campaign/jobs.tsv.tmp" "$campaign/jobs.tsv"
       if (( rc != 0 )); then
         echo "Job failed ($rc), keeping logs and continuing: $dest" >&2
         rc_final=$rc
       fi
-    done <<< "$plan"
+    done
+    if grep -q $'\tPENDING$' "$campaign/jobs.tsv"; then
+      echo 'Matrix has unlaunched jobs; see jobs.tsv.' >&2
+      rc_final=1
+    fi
     # Even if Slurm provided no JSON results, compare uses jobs.tsv to render missing rows.
     python3 -u benchmark/team_report_matrix.py compare --out "$campaign" "${comparison[@]}" \
       2>&1 | tee "$campaign/compare.log" || rc_final=$?
