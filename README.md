@@ -2,6 +2,44 @@
 
 Self-contained 3D, two-field S7 stencil and a common benchmark. Compares OpenMP CPU-only, CUDA-resident GPU-only, and genuine CPU+GPU Z-slab cooperation with either a fixed or an input-aware split. Hybrid T=1 is the integration baseline, not a claim of speedup over a resident GPU.
 
+## Current results: GPU4 ten-case screen
+
+**Partial CPU/GPU spill work-sharing was fastest in all five overflow screens.** At 64 GiB and 32 steps, dynamic spill achieved **1.142×** and **1.187×** speedups over the GPU-only resident-tail baseline in the two tested shapes. Fixed 33% also beat GPU-tail in both; dynamic was only about 2% faster than fixed33, so the evidence is stronger for **partial CPU offload** than for the dynamic scheduler itself.
+
+[Run notes](benchmark/results/gpu4-matrix-screen-20261217/README.md) · [Raw CSV](benchmark/results/gpu4-matrix-screen-20261217/20261217_120330_team_matrix_all_XEf8Jx/matrix.csv) · [Full comparison JSON](benchmark/results/gpu4-matrix-screen-20261217/20261217_120330_team_matrix_all_XEf8Jx/matrix.json). Solver/runner source: [`58ac0d0`](https://github.com/raeyu0714/PP_FP/commit/58ac0d0f16821b36bc9592bc3527e3d718d5258f). Evidence snapshot: [`22ee114`](https://github.com/raeyu0714/PP_FP/commit/22ee114e015e61993f6fd6db08e663b2b27327ea).
+
+All times below are `READY_MS` converted to seconds: input ready in host RAM to output ready in host RAM, including setup, allocation, transfers, synchronization, and teardown. Input generation, CUDA context creation, and validation are outside this timer. Loop and process wall times are kept separately. Each cell is **one scored run** in a separate Slurm allocation on GPU4 (RTX 5090, CUDA 13.3, two CPU cores, 96 GiB host memory requested, T=2, `OMP_PROC_BIND=false`). Ratios are calculated before rounding.
+
+**Fits on GPU.** These five cases compare GPU-resident with CPU-only, not Hybrid.
+
+| Case | CPU only (s) | GPU resident (s) | CPU / GPU |
+| --- | ---: | ---: | ---: |
+| S1 | 0.318 | 0.033 | 9.52× |
+| S2 | 2.464 | 0.045 | 54.19× |
+| M1 | 29.654 | 0.337 | 87.92× |
+| F30A | 115.728 | 4.426 | 26.14× |
+| F30B | 117.239 | 4.429 | 26.47× |
+
+**Exceeds GPU memory.** GPU-tail keeps a suffix resident and streams the rest. Static Hybrid sends the entire nonresident region to the CPU. Fixed33 and dynamic share the same partial-spill solver; fixed33 assigns 33% of eligible tiles to the CPU. All use the same 32,598,130,688-byte cap; wide grids round down 16 MiB in actual allocation.
+
+| Case | GPU-tail (s) | Static Hybrid (s) | Fixed33 (s) | Dynamic (s) | GPU-tail / dynamic | Fixed33 / dynamic |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| O34A | 11.118 | 12.078 | 10.661 | 10.539 | 1.055× | 1.012× |
+| O34B | 12.947 | 12.424 | 12.175 | 12.060 | 1.074× | 1.010× |
+| O48 | 33.467 | 39.490 | 32.370 | 31.530 | 1.061× | 1.027× |
+| O64A | 138.662 | 151.182 | 124.058 | 121.427 | 1.142× | 1.022× |
+| O64B | 181.283 | 155.192 | 156.007 | 152.726 | 1.187× | 1.021× |
+
+At 64 GiB, dynamic reduced process wall time as well: 182.66 → 165.57 s (O64A) and 225.47 → 196.94 s (O64B). The wide case is a useful timing example: static Hybrid's loop was faster than dynamic (116.93 vs 136.26 s), but dynamic still returned the full result sooner (152.73 vs 155.19 s). Less setup and gather time outweighed the slower loop. The two 64 GiB shapes are matched on size and steps, but the 34–48 GiB screens run 12 rather than 32 steps, so differences across sizes cannot be assigned to size alone.
+
+The complete screen passed all 30 jobs. The 12-step runs use independent FP64 spot checks. For runs longer than 20 steps, including both 64 GiB cases, validation checks finite values and fixed boundaries at selected sites and compares common sites across modes (24 for the overflow cases), not the full FP64 trajectory. The initial incomplete launcher attempt is not part of the table.
+
+### Experiments still needed
+
+1. **Confirm the 64 GiB result first.** Repeat O64A and O64B with the same cap, shapes, 32 steps, seed, and two cores. Retain GPU-tail, static, fixed33, and dynamic with rotated order. Aim for three valid comparisons per shape and report the individual ratios as well as the median. Use fixed33 versus dynamic to check whether the roughly 2% gap persists; do not tune the ratio on the confirmation runs. The archived complete screen used `srun --input=none` to avoid the launcher's early stop; see the [run notes](benchmark/results/gpu4-matrix-screen-20261217/README.md) before repeating.
+2. **Fill the resident Hybrid gap.** Repeat F30A and F30B at their original 30 GiB and 24 steps with GPU-resident and genuine fixed CPU/GPU computation (`hybrid-team`), using a few prespecified small CPU slices and the same memory budget. Do not force artificial spill to run the dynamic mode. The earlier single-shape FIT30 comparison (3.96 s resident, 4.07 s Hybrid) used a different protocol and is not a substitute.
+3. **Strengthen correctness separately from timing.** Run short independent FP64 spot checks on the two 64 GiB geometries before treating the long-run measurements as final. Keep the long-run sampled parity label unchanged.
+
 ## Team crossover experiment (GPU4)
 
 From the login node, with NumPy available, run:
