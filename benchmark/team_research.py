@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+from statistics import median
 import time
 from team_big import parity
 from team_sweep import available_ram, TEN_CAP, TEN_HEADROOM
@@ -46,6 +47,16 @@ def plan(suite):
         for gib in (34,48,64):
             add('cores',gib,12,['tail'],cores=1)
             add('cores',gib,12,['tail','tail2','fixed33','steal','feedback'])
+    # Freeze the ratio-screen candidates before independent repetitions.
+    # Keep both GPU-only controls even if one was slower in the screen.
+    candidates=[(34,False,'fixed33'),(48,False,'fixed30'),(64,True,'fixed40')]
+    if suite=='confirm':
+        for gib,wide,fixed in candidates:
+            add('confirm',gib,12,['tail','tail2',fixed,'steal','guided','feedback'],wide)
+    if suite=='tile-focus':
+        for gib,wide,fixed in candidates:
+            for tile in (0,8,16,32):
+                add('tile-focus',gib,12,['tail','tail2',fixed,'steal'],wide,tile=tile)
     return rows
 
 def env_for(row):
@@ -114,7 +125,7 @@ def run(exe,row,out,timeout):
 def main():
     p=argparse.ArgumentParser()
     p.add_argument('action',choices=['plan','run','collect'])
-    p.add_argument('--suite',choices=['all','ratio','size','steps','tile','depth','cores'],default='all')
+    p.add_argument('--suite',choices=['all','ratio','size','steps','tile','depth','cores','confirm','tile-focus'],default='all')
     p.add_argument('--trials',type=int,default=1)
     p.add_argument('--plan-file',type=Path)
     p.add_argument('--index',type=int)
@@ -127,7 +138,18 @@ def main():
         base=plan(a.suite)
         rows=[]
         for trial in range(a.trials):
-            order=base if trial%2==0 else list(reversed(base))
+            if a.suite=='confirm':
+                # Rotate variants within each geometry; reverse geometry
+                # order on alternating repetitions. Each row still uses its
+                # own allocation, so these are matched sets, not simultaneous.
+                groups={}
+                for r in base: groups.setdefault(tuple(r['dims']),[]).append(r)
+                order=[]
+                for g in (list(groups.values()) if trial%2==0 else list(reversed(list(groups.values())))):
+                    k=trial%len(g)
+                    order.extend(g[k:]+g[:k])
+            else:
+                order=base if trial%2==0 else list(reversed(base))
             rows.extend(dict(r,trial=trial) for r in order)
         print(json.dumps(rows,indent=2)); return
     rows=json.loads(a.plan_file.read_text())
@@ -154,7 +176,46 @@ def main():
     fields=list(dict.fromkeys(k for r in results for k in r))
     with (a.out/'summary.csv').open('w',newline='') as f:
         w=csv.DictWriter(f,fields);w.writeheader();w.writerows(results)
+    summarize(results,a.out)
     print('PASS',sum(r['status']=='PASS' for r in results),'/',len(rows))
     if any(r['status']!='PASS' for r in results): raise SystemExit(1)
+
+def summarize(rows,out):
+    """Keep single screens separate from independently repeated matched sets."""
+    groups={}
+    for r in rows:
+        key=(r['group'],tuple(r['dims']),r['depth'],r['tile'],r['cores'])
+        groups.setdefault(key,{}).setdefault(r['trial'],[]).append(r)
+    comparisons=[]
+    aggregates=[]
+    for (group,dims,depth,tile,cores),trials in groups.items():
+        scope=dict(group=group,dims=list(dims),depth=depth,tile=tile,cores=cores)
+        variants=sorted({r['variant'] for rs in trials.values() for r in rs})
+        for variant in variants:
+            valid=[]; ratios=[]; baseline_ratios=[]
+            for trial,rs in sorted(trials.items()):
+                by={r['variant']:r for r in rs if r['status']=='PASS'}
+                if variant not in by: continue
+                r=by[variant]; t=float(r['ready_ms']); valid.append(t)
+                if 'tail' not in by or 'tail2' not in by: continue
+                a=float(by['tail']['ready_ms']); b=float(by['tail2']['ready_ms'])
+                ratio=min(a,b)/t
+                ratios.append(ratio); baseline_ratios.append(a/t)
+                comparisons.append(dict(scope,trial=trial,variant=variant,ready_ms=t,
+                    tail_ms=a,tail2_ms=b,tail_over_variant=a/t,tail2_over_variant=b/t,
+                    faster_gpu_control_over_variant=ratio))
+            if valid:
+                aggregates.append(dict(scope,variant=variant,valid_runs=len(valid),
+                    planned_runs=sum(any(r['variant']==variant for r in rs) for rs in trials.values()),
+                    ready_median_ms=median(valid),ready_min_ms=min(valid),ready_max_ms=max(valid),
+                    matched_sets=len(ratios),median_tail_over_variant=median(baseline_ratios) if ratios else '',
+                    median_faster_gpu_control_over_variant=median(ratios) if ratios else '',
+                    min_faster_gpu_control_over_variant=min(ratios) if ratios else '',
+                    max_faster_gpu_control_over_variant=max(ratios) if ratios else '',
+                    wins_vs_both_gpu_controls=sum(x>1 for x in ratios)))
+    for name,items in [('aggregate.csv',aggregates),('matched_comparisons.csv',comparisons)]:
+        with (out/name).open('w',newline='') as f:
+            if items:
+                w=csv.DictWriter(f,list(items[0]));w.writeheader();w.writerows(items)
 
 if __name__=='__main__': main()
