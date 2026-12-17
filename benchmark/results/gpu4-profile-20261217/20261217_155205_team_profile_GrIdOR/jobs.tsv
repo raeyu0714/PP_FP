@@ -1,0 +1,10 @@
+phase	shape	variant	cpus	steps	status
+nsys	B	tail	2	4	1
+nsys	B	dynamic	2	4	1
+ncu	B	tail	2	4	1
+bench	B	tail	2	12	0
+bench	B	fixed33	2	12	0
+bench	B	dynamic	2	12	0
+bench	B	fixed33	4	12	1
+bench	B	dynamic	4	12	1
+bench	B	tail	4	12	1

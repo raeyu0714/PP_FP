@@ -1,0 +1,3 @@
+phase	shape	variant	cpus	steps	status
+nsys	B	tail	2	4	0
+nsys	B	dynamic	2	4	0

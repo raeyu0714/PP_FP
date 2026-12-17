@@ -1,0 +1,2 @@
+nsys B tail 2 4
+nsys B dynamic 2 4

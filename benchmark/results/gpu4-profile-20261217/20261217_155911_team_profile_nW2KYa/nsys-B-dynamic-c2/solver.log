@@ -1,0 +1,62 @@
+TIME_MS=20139.25302900
+CPU_MS=20121.37538700
+PACK_MS=12128.59436300
+H2D_MS=2634.75244856
+KERNEL_MS=133.26367882
+D2H_MS=908.99241674
+WAIT_MS=17.65893900
+COMMIT_MS=7803.76710800
+SELECT_MS=0.00000000
+HALO_COPY_MS=0.00000000
+HALO_WAIT_MS=0.00000000
+HALO_BYTES=0
+GPU_HALO_GAP_MS=0.00000000
+GPU_INTERIOR_MS=0.00000000
+GPU_EDGE_MS=0.00000000
+CPU_INTERIOR_MS=0.00000000
+CPU_EDGE_MS=0.00000000
+POINT_BYTES=0
+CPU_POINT_UPDATES=0
+GPU_POINT_UPDATES=0
+CPU_PLANES_FIRST=0
+CPU_PLANES_LAST=0
+CUT_CHANGES=0
+CPU_PLANE_UPDATES=1812
+GPU_PLANE_UPDATES=6372
+READY_MS=36025.56958100
+OOC_TAIL_PLANES=1090
+TEAM_T=2
+CUDA_FREE_BYTES=33126219776
+CUDA_TOTAL_BYTES=33670758400
+TEAM_SETUP_MS=12256.06207900
+TEAM_GATHER_MS=2230.35033700
+OOC_CAP_BYTES=32598130688
+OOC_DEVICE_BYTES=32581353472
+OOC_SLAB_PLANES=2
+OOC_SLABS=637
+OOC_H2D_BYTES=80144760832
+OOC_D2H_BYTES=37429968896
+DYNAMIC_EPOCHS=2
+DYNAMIC_CPU_CLAIMS=228
+DYNAMIC_CPU_TILES=453
+DYNAMIC_GPU_CLAIMS=637
+DYNAMIC_SPILL_GPU_PLANE_UPDATES=2548
+DYNAMIC_RESIDENT_GPU_PLANE_UPDATES=3824
+DYNAMIC_CPU_THREADS=1
+DYNAMIC_AFFINITY_CPUS=2
+DYNAMIC_CPU_WAIT_MS=0.00909000
+DYNAMIC_CPU_SAMPLE_Z=1086
+GENERATED=1
+GENERATED_SEED=42
+VALIDATION=fp64_spots
+VALIDATION_SPOTS=40
+VALIDATION_SEAM_Z=1090
+VALIDATION_MAX_ABS=6.16354332e-08
+VALIDATION_MAX_RATIO=0.00510246585
+VALIDATION_VALUES=0:1024:1024:0.957187533:0.0101386718;1023:1024:1024:0.969218791:0.00846874993;512:0:1024:0.929023445:0.0134199224;512:2047:1024:0.946933627:0.00969921891;512:1024:0:0.52125001:0.240156248;512:1024:2047:0.49523437:0.262539059;0:0:0:0.971884787:0.0273652337;1023:2047:2047:0.98740238:0.0183417983;1:1:1:0.960614622:0.0198091045;1022:2046:2046:0.96717149:0.0174870379;512:1024:511:0.434635311:0.313652992;256:512:511:0.955111206:0.0168616902;512:1024:1023:0.4429501:0.304664344;256:512:1023:0.955537498:0.0144374715;512:1024:1535:0.440447509:0.305673808;256:512:1535:0.96013552:0.0164349265;512:1024:1077:0.439976454:0.304564983;625:1024:1077:0.96053344:0.0152342338;512:1024:1078:0.445012242:0.298169166;625:1024:1078:0.960701227:0.015991902;512:1024:1079:0.441138446:0.299598813;625:1024:1079:0.961349845:0.0202616826;512:1024:1080:0.443826526:0.298349172;625:1024:1080:0.961790383:0.020479966
+Collecting data...
+Generating '/home/pp26s108/pp-fp-runs/profile-tmp/nsys-report-c959.qdstrm'
+Press Ctrl-C to stop symbol files downloading
+[1/1] [0%                          ] timeline.nsys-rep[1/1] [0%                          ] timeline.nsys-rep[1/1] [5%                          ] timeline.nsys-rep[1/1] [=17%                        ] timeline.nsys-rep[1/1] [==21%                       ] timeline.nsys-rep[1/1] [====26%                     ] timeline.nsys-rep[1/1] [=====30%                    ] timeline.nsys-rep[1/1] [======33%                   ] timeline.nsys-rep[1/1] [======35%                   ] timeline.nsys-rep[1/1] [=======36%                  ] timeline.nsys-rep[1/1] [=======37%                  ] timeline.nsys-rep[1/1] [=======38%                  ] timeline.nsys-rep[1/1] [=======39%                  ] timeline.nsys-rep[1/1] [========40%                 ] timeline.nsys-rep[1/1] [========41%                 ] timeline.nsys-rep[1/1] [========42%                 ] timeline.nsys-rep[1/1] [=========43%                ] timeline.nsys-rep[1/1] [=========44%                ] timeline.nsys-rep[1/1] [=========45%                ] timeline.nsys-rep[1/1] [=========46%                ] timeline.nsys-rep[1/1] [==========47%               ] timeline.nsys-rep[1/1] [==========48%               ] timeline.nsys-rep[1/1] [==========49%               ] timeline.nsys-rep[1/1] [===========50%              ] timeline.nsys-rep[1/1] [===========51%              ] timeline.nsys-rep[1/1] [===========52%              ] timeline.nsys-rep[1/1] [===========53%              ] timeline.nsys-rep[1/1] [============54%             ] timeline.nsys-rep[1/1] [============55%             ] timeline.nsys-rep[1/1] [============56%             ] timeline.nsys-rep[1/1] [============57%             ] timeline.nsys-rep[1/1] [=============58%            ] timeline.nsys-rep[1/1] [=============59%            ] timeline.nsys-rep[1/1] [=============60%            ] timeline.nsys-rep[1/1] [==============61%           ] timeline.nsys-rep[1/1] [==============62%           ] timeline.nsys-rep[1/1] [==============63%           ] timeline.nsys-rep[1/1] [==============64%           ] timeline.nsys-rep[1/1] [===============65%          ] timeline.nsys-rep[1/1] [===============66%          ] timeline.nsys-rep[1/1] [===============67%          ] timeline.nsys-rep[1/1] [================68%         ] timeline.nsys-rep[1/1] [================69%         ] timeline.nsys-rep[1/1] [================70%         ] timeline.nsys-rep[1/1] [================71%         ] timeline.nsys-rep[1/1] [=================72%        ] timeline.nsys-rep[1/1] [=================73%        ] timeline.nsys-rep[1/1] [=================74%        ] timeline.nsys-rep[1/1] [==================75%       ] timeline.nsys-rep[1/1] [==================76%       ] timeline.nsys-rep[1/1] [==================77%       ] timeline.nsys-rep[1/1] [==================78%       ] timeline.nsys-rep[1/1] [===================79%      ] timeline.nsys-rep[1/1] [===================80%      ] timeline.nsys-rep[1/1] [===================81%      ] timeline.nsys-rep[1/1] [===================82%      ] timeline.nsys-rep[1/1] [====================83%     ] timeline.nsys-rep[1/1] [========================100%] timeline.nsys-rep[1/1] [========================100%] timeline.nsys-rep
+Generated:
+	/home/pp26s108/pp-fp-runs/0836c73/results/20261217_155911_team_profile_nW2KYa/nsys-B-dynamic-c2/timeline.nsys-rep

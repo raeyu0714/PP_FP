@@ -1,0 +1,3 @@
+Time (%),Total Time (ns),Instances,Avg (ns),Med (ns),Min (ns),Max (ns),StdDev (ns),Name
+61.3,80076407,637,125708.6,125664.0,124480,141952,828.2,"void z_streaming::kernel<z_streaming::C1Trimmed, (int)2, (int)8>(const float *, float *, GridDesc, GrayScottParameters<float>)"
+38.7,50455176,2,25227588.0,25227588.0,25159219,25295957,96688.4,"void z_streaming::kernel<z_streaming::C1Trimmed, (int)2, (int)16>(const float *, float *, GridDesc, GrayScottParameters<float>)"

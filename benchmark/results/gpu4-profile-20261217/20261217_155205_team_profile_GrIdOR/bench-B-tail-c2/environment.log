@@ -1,0 +1,12 @@
+2026-12-17T15:52:41+00:00
+gpu4
+0836c733a73dbe4209217dbbff651af601062451
+80bbf03e0e342959fd342c88c3e7edf85c28c48391e7803aebc4d5de1aeda1c8  /home/pp26s108/pp-fp-runs/0836c73/build-gpu4/profile-20261217_155205_team_profile_GrIdOR/ppfp
+Cpus_allowed_list:	191,383
+name, uuid, driver_version
+NVIDIA GeForce RTX 5090, GPU-a25618af-0770-0868-43f9-5049ed763628, 595.112.07
+phase=bench
+variant=tail
+omp_threads=2
+cap=32598130688
+/home/pp26s108/pp-fp-runs/0836c73/build-gpu4/profile-20261217_155205_team_profile_GrIdOR/ppfp gpu-team-tail 1024 2048 2048 12 @generated @validate 

@@ -1,0 +1,2 @@
+srun: error: at most 2 CPUs per GPU: 1 GPU(s) allow 2 CPUs, got ntasks*cpus-per-task=4
+srun: error: Unable to allocate resources: Unspecified error

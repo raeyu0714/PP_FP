@@ -1,0 +1,9 @@
+nsys B tail 2 4
+nsys B dynamic 2 4
+ncu B tail 2 4
+bench B tail 2 12
+bench B fixed33 2 12
+bench B dynamic 2 12
+bench B fixed33 4 12
+bench B dynamic 4 12
+bench B tail 4 12
