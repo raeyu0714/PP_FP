@@ -6,20 +6,20 @@ Team upstream: CPU `3d9ff17`, GPU `7ab53f4`. No upstream edits.
 | Slide | Content | Time |
 | --- | --- | ---: |
 | 1 | Problem and research question | 0:40 |
-| 2 | Gray–Scott S7, numerical contract and working-set formula | 1:00 |
-| 3 | Team CPU implementation (teammate results to fill) | 1:10 |
-| 4 | Team GPU implementation (teammate results to fill) | 1:10 |
-| 5 | VRAM overflow: resident versus spill | 1:00 |
+| 2 | Gray–Scott S7, numerical contract and working-set formula | 0:50 |
+| 3 | Team CPU implementation (teammate results to fill) | 1:00 |
+| 4 | Team GPU implementation (teammate results to fill) | 1:00 |
+| 5 | VRAM overflow: resident versus spill | 0:50 |
 | 6 | Hybrid architecture, halo and double-buffered pipeline | 1:20 |
-| 7 | Fair two-core controls and allocation policies | 1:10 |
+| 7 | Fair two-core controls and allocation policies | 1:00 |
 | 8 | Feedback / work-sharing methods and cost model | 1:10 |
-| 9 | Experimental protocol and correctness | 1:00 |
-| 10 | Resident negative control and original repeated overflow results | 1:10 |
+| 9 | Experimental protocol and correctness | 0:55 |
+| 10 | Resident negative control and original repeated overflow results | 1:05 |
 | 11 | Ratio screen and stronger GPU-only control | 1:30 |
-| 12 | Profiling: transfer costs and work share | 1:10 |
-| 13 | Pending tile, size, steps, depth, cores and confirmation results | 1:00 |
-| 14 | Joint adaptive tiling and mode selection (title/plan only) | 0:40 |
-| 15 | Conclusions and limitations | 0:50 |
+| 12 | Profiling: transfer costs and work share | 1:05 |
+| 13 | Pending tile, size, steps, depth, cores and confirmation results | 1:05 |
+| 14 | Joint adaptive tiling and mode selection (title/plan only) | 0:35 |
+| 15 | Conclusions and limitations | 0:55 |
 
 Total: 15:00. Team members can rebalance time. Do not report an unimplemented
 algorithm as a result. Keep the presentation's pending data cells empty until
