@@ -66,6 +66,54 @@ struct TailWorker {
     ~TailWorker() { if(worker.joinable())worker.join(); }
 };
 
+// The second host core may assist staging instead of executing stencil cells.
+// One persistent helper copies V while the CUDA coordinator copies U.
+// Only the coordinator calls CUDA. Both copies finish before DMA or reuse.
+class TailCopyHelper {
+    std::mutex mu;
+    std::condition_variable cv;
+    bool pending=false, done=true, stop=false;
+    void* dst=nullptr;
+    const void* src=nullptr;
+    std::size_t bytes=0;
+    std::thread worker;
+public:
+    explicit TailCopyHelper(int threads) {
+        if(threads==2) worker=std::thread([this]{
+            std::unique_lock<std::mutex> lock(mu);
+            for(;;) {
+                cv.wait(lock,[&]{return pending||stop;});
+                if(stop)return;
+                auto d=dst; auto s=src; auto n=bytes;
+                pending=false;
+                lock.unlock();
+                std::memcpy(d,s,n);
+                lock.lock();
+                done=true; cv.notify_all();
+            }
+        });
+    }
+    ~TailCopyHelper() {
+        if(worker.joinable()) {
+            {std::lock_guard<std::mutex> lock(mu); stop=true;}
+            cv.notify_all(); worker.join();
+        }
+    }
+    void copy(void* d0,const void* s0,void* d1,const void* s1,std::size_t n) {
+        if(!worker.joinable()) {
+            std::memcpy(d0,s0,n); std::memcpy(d1,s1,n); return;
+        }
+        {
+            std::lock_guard<std::mutex> lock(mu);
+            dst=d1; src=s1; bytes=n; done=false; pending=true;
+        }
+        cv.notify_all();
+        std::memcpy(d0,s0,n);
+        std::unique_lock<std::mutex> lock(mu);
+        cv.wait(lock,[&]{return done;});
+    }
+};
+
 Result team_tail(Shape s, std::vector<float>& state, std::size_t cap, int depth,bool dynamic=false) {
     Result r;
     r.ooc_cap = cap;
@@ -85,8 +133,11 @@ Result team_tail(Shape s, std::vector<float>& state, std::size_t cap, int depth,
     const int slots = budget >= min_res + 6 * depth ? 2 : 1;
     // Bound pinned memory and the cost of displacing otherwise resident data.
     const int preferred = std::max(depth, int(std::min<std::size_t>(16, (32u<<20) / (2*bytes))));
-    const int requested = tail_env("PPFP_DYNAMIC_CHUNK",0,depth,32);
-    const int tile_limit = std::max(depth,int(std::min<std::size_t>(32,(64u<<20)/(2*bytes))));
+    const int requested = tail_env("PPFP_DYNAMIC_CHUNK",0,depth,64);
+    // Keep the historical 64 MiB / 32-plane cap unless explicitly expanded.
+    const int tile_mib=tail_env("PPFP_TAIL_TILE_MIB",64,64,1024);
+    const int tile_limit = std::max(depth,int(std::min<std::size_t>(
+        tile_mib==64?32:64,(std::size_t(tile_mib)<<20)/(2*bytes))));
     const int tile = std::min(requested?std::min(requested,tile_limit):preferred,
                               std::max(depth, budget / 16));
     const int staging = tile + 2 * depth;
@@ -99,9 +150,30 @@ Result team_tail(Shape s, std::vector<float>& state, std::size_t cap, int depth,
     const auto start_of = [&](int j){return j==0?1:1+first_core+(j-1)*tile;};
     const int shareable=count-1; // Reserve the terminal tile for on-device seam injection.
     const int fixed_percent=dynamic?tail_env("PPFP_DYNAMIC_FIXED_PERCENT",-1,0,100):0;
-    const bool stealing=dynamic&&fixed_percent<0;
-    const int fixed_tiles=stealing?0:int((static_cast<long long>(shareable)*fixed_percent+99)/100);
+    const char* policy_env=std::getenv("PPFP_DYNAMIC_POLICY");
+    const std::string policy=policy_env?policy_env:"steal";
+    if(policy!="steal"&&policy!="guided"&&policy!="feedback")
+        throw std::invalid_argument("PPFP_DYNAMIC_POLICY must be steal, guided or feedback");
+    if(dynamic&&fixed_percent>=0&&policy!="steal")
+        throw std::invalid_argument("fixed percent cannot be combined with another policy");
+    const bool feedback=dynamic&&fixed_percent<0&&policy=="feedback";
+    const bool guided=dynamic&&fixed_percent<0&&policy=="guided";
+    const bool stealing=dynamic&&fixed_percent<0&&!feedback;
+    int fixed_tiles=feedback?(shareable?std::max(1,(shareable+2)/3):0):
+        stealing?0:int((static_cast<long long>(shareable)*fixed_percent+99)/100);
     const bool use_cpu=stealing?shareable>0:fixed_tiles>0;
+    const int copy_threads=tail_env("PPFP_TAIL_COPY_THREADS",1,1,2);
+    if(copy_threads==2&&(dynamic||omp_get_max_threads()<2))
+        throw std::invalid_argument("two staging threads require GPU-tail and OMP_NUM_THREADS>=2");
+#if defined(__linux__)
+    if(copy_threads==2) {
+        cpu_set_t allowed;
+        if(sched_getaffinity(0,sizeof(allowed),&allowed)==0&&CPU_COUNT(&allowed)<2)
+            throw std::invalid_argument("two staging threads require two available CPUs");
+    }
+#endif
+    r.tail_copy_threads=copy_threads;
+    if(feedback) r.feedback_first_tiles=fixed_tiles;
     const int omp_threads=use_cpu?omp_get_max_threads():0;
     if(use_cpu) {
 #if defined(__linux__)
@@ -133,6 +205,7 @@ Result team_tail(Shape s, std::vector<float>& state, std::size_t cap, int depth,
     // large spills bound locked memory to the tile ring instead of pinning GiBs.
     const bool direct = spill <= (256ULL<<20)/(4*sizeof(float));
     Pinned locked(direct ? 4*spill : 4*slots*work);
+    TailCopyHelper copier(copy_threads);
     std::vector<float> second(direct ? 0 : 2*spill);
     // At most two adjacent GPU-sized tiles per CPU claim, plus T=2 halos.
     const auto cpu_depth=std::min<std::size_t>(2*tile+4,std::size_t(k)+1);
@@ -177,8 +250,8 @@ Result team_tail(Shape s, std::vector<float>& state, std::size_t cap, int depth,
         r.d2h += elapsed(job.end_kernel, job.end_copy);
         if (!direct) {
             const auto start = Clock::now();
-            for (int f=0; f<2; ++f)
-                std::memcpy(dst + f*dst_stride + job.start*p, locked.p + (4*i+2+f)*work, job.planes*bytes);
+            copier.copy(dst+job.start*p,locked.p+(4*i+2)*work,
+                        dst+dst_stride+job.start*p,locked.p+(4*i+3)*work,job.planes*bytes);
             r.commit += since(start);
         }
         job.planes = 0;
@@ -188,6 +261,7 @@ Result team_tail(Shape s, std::vector<float>& state, std::size_t cap, int depth,
     r.team_setup_ms = std::chrono::duration<double,std::milli>(begin-setup).count();
     for (int left=s.steps; left>0; ) {
         const int t = std::min(left, depth);
+        const auto gpu_epoch_begin=Clock::now();
         res_begin.record(compute);
         team_launch(old, next, fixed, compute, t);
         res_end.record(compute);
@@ -230,7 +304,8 @@ Result team_tail(Shape s, std::vector<float>& state, std::size_t cap, int depth,
                     // two service rates determine who claims the rest.
                     work_cpu(0,1);
                     for(;;) {
-                        const auto iy=claim(2);
+                        const int remaining=shareable-cursor.load(std::memory_order_relaxed);
+                        const auto iy=claim(guided&&remaining<=8?1:2);
                         if(iy.first==iy.second)break;
                         work_cpu(iy.first,iy.second);
                     }
@@ -267,8 +342,8 @@ Result team_tail(Shape s, std::vector<float>& state, std::size_t cap, int depth,
             job.planes = core;
             if (!direct) {
                 const auto start = Clock::now();
-                for (int f=0; f<2; ++f)
-                    std::memcpy(locked.p + (4*i+f)*work, src + f*src_stride + lo*p, host*bytes);
+                copier.copy(locked.p+4*i*work,src+lo*p,
+                            locked.p+(4*i+1)*work,src+src_stride+lo*p,host*bytes);
                 r.pack += since(start);
             }
             job.start_copy.record(job.stream);
@@ -318,6 +393,7 @@ Result team_tail(Shape s, std::vector<float>& state, std::size_t cap, int depth,
         CUDA(cudaStreamSynchronize(compute.s));
         r.wait += since(wait);
         r.kernel += elapsed(res_begin, res_end);
+        const double gpu_epoch_ms=since(gpu_epoch_begin);
         if(cpu.worker.joinable()) {
             const auto blocked=Clock::now();
             cpu.worker.join();
@@ -327,6 +403,21 @@ Result team_tail(Shape s, std::vector<float>& state, std::size_t cap, int depth,
             r.cpu_plane_updates+=cpu_updates;
             r.dynamic_cpu_claims+=cpu_claims; r.dynamic_cpu_tiles+=cpu_tiles;
             if(cpu_sample)r.dynamic_cpu_sample=cpu_sample;
+        }
+        if(feedback) {
+            // Closed-loop prefix allocation. The measured GPU-side makespan
+            // includes resident compute, staging and dispatch. Estimate the
+            // slope conservatively and damp changes to avoid oscillation.
+            r.feedback_last_tiles=fixed_tiles;
+            if(left>t&&shareable>0&&cpu_tiles>0) {
+                const double c=cpu_ms/cpu_tiles;
+                const double g=gpu_epoch_ms/std::max(1,count-fixed_tiles);
+                const double delta=0.5*(gpu_epoch_ms-cpu_ms)/std::max(1e-9,c+g);
+                const double bounded=std::clamp(delta,-double(shareable),double(shareable));
+                const int next_tiles=std::clamp(fixed_tiles+int(std::lround(bounded)),1,shareable);
+                if(next_tiles!=fixed_tiles)++r.feedback_changes;
+                fixed_tiles=next_tiles;
+            }
         }
         std::swap(old, next);
         std::swap(src, dst);

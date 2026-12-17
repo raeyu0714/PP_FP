@@ -66,7 +66,7 @@ if [[ ${1:-} != --run ]]; then
   shape=${PROFILE_SHAPE:-B}
   steps=${PROFILE_STEPS:-12}
   [[ $shape =~ ^[AB]$ && $steps =~ ^[1-9][0-9]*$ ]] || exit 2
-  read -r -a cores <<< "${PROFILE_CPUS:-2 4}"
+  read -r -a cores <<< "${PROFILE_CPUS:-2}"
   plan=()
   if [[ $target == all || $target == plan || $target == trace ]]; then
     plan+=("nsys $shape tail 2 4" "nsys $shape dynamic 2 4")
@@ -183,7 +183,7 @@ case $phase in
       --launch-skip "${NCU_SKIP:-0}" --launch-count 1 \
       --section SpeedOfLight --section MemoryWorkloadAnalysis \
       --export "$out/kernel" "${argv[@]}" 2>&1 | tee "$out/solver.log"
-    [[ -s $out/kernel.ncu-rep ]] || {
+    [[ -s $out/kernel.ncu-rep || -s $out/kernel.ncu-repz ]] || {
       echo "No kernel report confirmed; check driver counter permissions and the kernel filter." >&2
       exit 1
     }

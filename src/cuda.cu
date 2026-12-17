@@ -6,6 +6,8 @@
 #include "gpu_dispatch.hpp"
 #include "z_streaming.hpp"
 #include <atomic>
+#include <condition_variable>
+#include <mutex>
 #include <exception>
 #include <omp.h>
 #include <thread>

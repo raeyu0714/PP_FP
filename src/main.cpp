@@ -151,6 +151,9 @@ int main(int argc,char** argv) try {
         std::cout<<"OOC_CAP_BYTES="<<r.ooc_cap<<"\nOOC_DEVICE_BYTES="<<r.ooc_device
                  <<"\nOOC_SLAB_PLANES="<<r.ooc_core<<"\nOOC_SLABS="<<r.ooc_slabs
                  <<"\nOOC_H2D_BYTES="<<r.ooc_h2d<<"\nOOC_D2H_BYTES="<<r.ooc_d2h<<'\n';
+    if(team)
+        std::cout<<"TAIL_COPY_THREADS="<<r.tail_copy_threads<<"\nFEEDBACK_FIRST_TILES="<<r.feedback_first_tiles
+                 <<"\nFEEDBACK_LAST_TILES="<<r.feedback_last_tiles<<"\nFEEDBACK_CHANGES="<<r.feedback_changes<<'\n';
     if(dynamic)
         std::cout<<"DYNAMIC_EPOCHS="<<r.dynamic_epochs<<"\nDYNAMIC_CPU_CLAIMS="<<r.dynamic_cpu_claims
                  <<"\nDYNAMIC_CPU_TILES="<<r.dynamic_cpu_tiles<<"\nDYNAMIC_GPU_CLAIMS="<<r.ooc_slabs

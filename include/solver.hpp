@@ -26,6 +26,7 @@ struct Result {
     unsigned long long dynamic_epochs=0,dynamic_cpu_claims=0,dynamic_cpu_tiles=0;
     long long dynamic_spill_gpu=0,dynamic_resident_gpu=0;
     int dynamic_cpu_threads=0,dynamic_cpu_sample=0,dynamic_affinity_cpus=0;
+    int tail_copy_threads=0,feedback_first_tiles=0,feedback_last_tiles=0,feedback_changes=0;
     std::size_t cuda_free=0,cuda_total=0;
     int first=0,last=0,changes=0;
     long long cpu_plane_updates=0,gpu_plane_updates=0;
