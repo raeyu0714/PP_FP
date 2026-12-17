@@ -1,0 +1,10 @@
+O64AS: (1024, 1024, 4096, 12) hybrid cap=32598130688 cut=2154
+smoke-resident: gpu-team, geometry=(33, 21, 39, 7), cap=432432, timeout=274.9s
+smoke-resident: ready/loop/process=0.001/0.000/0.265s, validation=fp64_spots, samples=24
+smoke-hybrid: hybrid-team, geometry=(33, 21, 39, 7), cap=266112, timeout=274.6s
+smoke-hybrid: ready/loop/process=0.003/0.001/0.215s, validation=fp64_spots, samples=24
+Live CUDA free=33138868224 total=33670758400; host available=103027253248
+scored: hybrid-team, geometry=(1024, 1024, 4096, 12), cap=32598130688, timeout=274.4s
+scored: ready/loop/process=73.751/40.446/117.981s, validation=fp64_spots, samples=24
+READY/LOOP/PROCESS=73750.806/40446.269/117981.234 ms; validation=fp64_spots
+O64AS hybrid: PASS: 

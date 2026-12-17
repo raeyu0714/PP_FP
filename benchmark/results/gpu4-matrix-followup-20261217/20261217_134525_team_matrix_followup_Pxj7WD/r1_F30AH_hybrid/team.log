@@ -1,0 +1,10 @@
+F30AH: (1024, 1024, 1920, 24) hybrid cap=32212254720 cut=16
+smoke-resident: gpu-team, geometry=(33, 21, 39, 7), cap=432432, timeout=274.4s
+smoke-resident: ready/loop/process=0.001/0.000/0.214s, validation=fp64_spots, samples=24
+smoke-hybrid: hybrid-team, geometry=(33, 21, 39, 7), cap=432432, timeout=274.2s
+smoke-hybrid: ready/loop/process=0.003/0.001/0.214s, validation=fp64_spots, samples=24
+Live CUDA free=33138868224 total=33670758400; host available=103026753536
+scored: hybrid-team, geometry=(1024, 1024, 1920, 24), cap=32212254720, timeout=274.0s
+scored: ready/loop/process=5.097/0.693/26.173s, validation=finite_spots, samples=24
+READY/LOOP/PROCESS=5096.724/693.462/26172.514 ms; validation=finite_spots
+F30AH hybrid: PASS: 

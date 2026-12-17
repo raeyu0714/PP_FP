@@ -1,0 +1,10 @@
+O64A: (1024, 1024, 4096, 32) tail cap=32598130688 cut=2154
+smoke-resident: gpu-team, geometry=(33, 21, 39, 7), cap=432432, timeout=274.0s
+smoke-resident: ready/loop/process=0.001/0.000/0.214s, validation=fp64_spots, samples=24
+smoke-tail: gpu-team-tail, geometry=(33, 21, 39, 7), cap=266112, timeout=273.8s
+smoke-tail: ready/loop/process=0.004/0.002/0.214s, validation=fp64_spots, samples=24
+Live CUDA free=33138868224 total=33670758400; host available=103026761728
+scored: gpu-team-tail, geometry=(1024, 1024, 4096, 32), cap=32598130688, timeout=273.6s
+scored: ready/loop/process=141.911/125.914/185.949s, validation=finite_spots, samples=24
+READY/LOOP/PROCESS=141910.893/125914.108/185949.090 ms; validation=finite_spots
+O64A tail: PASS: 

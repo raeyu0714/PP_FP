@@ -1,0 +1,12 @@
+O64A: (1024, 1024, 4096, 32) dynamic cap=32598130688 cut=2154
+smoke-resident: gpu-team, geometry=(33, 21, 39, 7), cap=432432, timeout=274.8s
+smoke-resident: ready/loop/process=0.001/0.000/0.265s, validation=fp64_spots, samples=24
+smoke-fixed33: hybrid-team-dynamic, geometry=(33, 21, 39, 7), cap=266112, timeout=274.6s
+smoke-fixed33: ready/loop/process=0.004/0.001/0.214s, validation=fp64_spots, samples=24
+smoke-fixed33: CPU/streamed GPU/resident GPU plane updates=70/126/63; epochs=4
+Live CUDA free=33138802688 total=33670758400; host available=103027466240
+scored: hybrid-team-dynamic, geometry=(1024, 1024, 4096, 32), cap=32598130688, timeout=274.3s
+scored: ready/loop/process=124.778/108.736/168.867s, validation=finite_spots, samples=24
+scored: CPU/streamed GPU/resident GPU plane updates=23040/46400/61568; epochs=16
+READY/LOOP/PROCESS=124778.463/108736.193/168866.845 ms; validation=finite_spots
+O64A dynamic: PASS: 
