@@ -446,6 +446,62 @@ To repeat using the teammate's optimized CPU backend rather than the bundled
 one, set `PPFP_UPSTREAM_CPU` to the absolute CPU-branch checkout path before
 submission. Run A01 and A05 as separate held-out cases after the R14 scan.
 
+## Report matrix: ten fixed single-GPU cases
+
+Run all ten on GPU4 with one command, or preview the launch order without
+allocating GPUs, staging the team repositories, or writing data:
+
+```bash
+TEAM_MATRIX_PLAN=1 bash scripts/bench.sh team matrix all
+CPUS=2 bash scripts/bench.sh team matrix all
+```
+
+| Case | NX × NY × NZ | Steps | FP32 state plus ping-pong |
+| --- | --- | ---: | ---: |
+| `S1` | 256 × 256 × 256 | 12 | 0.25 GiB |
+| `S2` | 256 × 256 × 256 | 120 | 0.25 GiB |
+| `M1` | 512 × 512 × 512 | 120 | 2 GiB |
+| `F30A` | 1024 × 1024 × 1920 | 24 | 30 GiB |
+| `F30B` | 1024 × 2048 × 960 | 24 | 30 GiB |
+| `O34A` | 1024 × 1024 × 2176 | 12 | 34 GiB |
+| `O34B` | 1024 × 2048 × 1088 | 12 | 34 GiB |
+| `O48` | 1024 × 1024 × 3072 | 12 | 48 GiB |
+| `O64A` | 1024 × 1024 × 4096 | 32 | 64 GiB |
+| `O64B` | 1024 × 2048 × 2048 | 32 | 64 GiB |
+
+Below the card limit, compare CPU-only and GPU-resident. For overflow,
+compare streaming GPU-only (`tail`), resident-GPU plus CPU for the whole spill
+(`hybrid`), fixed 33% of shareable spill tiles on CPU (`fixed33`), and
+dynamic CPU/GPU tile claims (`dynamic`). Overflow modes use the same device
+buffer cap, not necessarily the same observed allocated bytes. A 30 GiB
+resident launch that does not fit on the assigned card is marked unavailable.
+Data is generated in RAM, without writing a full-grid input, output, or FP64
+reference to disk. At up to 20 steps the independent FP64 check covers selected
+sites, including seams and fixed faces, not every cell. Longer cases use fixed
+face and finite-value checks plus cross-mode common-site comparisons.
+
+Each case/policy/repetition gets a separate rotated Slurm allocation with
+one GPU, two CPUs, `TEAM_MEM` (default `96G`), and five minutes by default.
+`O64A` and `O64B` run three allocations per policy by default; the other cases
+run once. To screen every case just once, use `TEAM_MATRIX_CONFIRM=1`.
+To rerun only the two 64 GiB shapes, or only one case:
+
+```bash
+CPUS=2 bash scripts/bench.sh team matrix confirm
+CPUS=2 bash scripts/bench.sh team matrix O34B
+```
+
+If the cluster permits longer jobs, set `TEAM_MATRIX_WALLTIME=00:10:00`
+(the worker keeps a 15-second margin before the Slurm deadline). Keep the
+wall limit unchanged across matched runs. Expected timeout/unavailable rows
+remain in the comparison; unexpected errors preserve each job's logs,
+continue the matrix, and produce a nonzero launcher exit status.
+
+Use `matrix.csv` and `matrix.json` in the printed campaign directory, with
+`plan.tsv`, `jobs.tsv`, and per-allocation `result.json` and logs for evidence.
+Read both `READY_MS` and the solve-loop `TIME_MS`; a loop-only gain may be
+absorbed by setup and gather. Neither timing includes generated-input fill.
+
 ## A05: early GPU launch and direct halo DMA
 
 ```bash
