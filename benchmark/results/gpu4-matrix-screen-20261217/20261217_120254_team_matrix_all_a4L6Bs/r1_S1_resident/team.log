@@ -1,0 +1,8 @@
+S1: (256, 256, 256, 12) resident cap=268435456 cut=0
+smoke-resident: gpu-team, geometry=(33, 21, 39, 7), cap=432432, timeout=274.2s
+smoke-resident: ready/loop/process=0.001/0.000/0.264s, validation=fp64_spots, samples=16
+Live CUDA free=33138868224 total=33670758400; host available=103027695616
+scored: gpu-team, geometry=(256, 256, 256, 12), cap=268435456, timeout=273.9s
+scored: ready/loop/process=0.034/0.002/0.365s, validation=fp64_spots, samples=16
+READY/LOOP/PROCESS=33.574/1.705/365.136 ms; validation=fp64_spots
+S1 resident: PASS: 

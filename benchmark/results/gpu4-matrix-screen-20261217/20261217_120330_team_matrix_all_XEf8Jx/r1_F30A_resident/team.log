@@ -1,0 +1,8 @@
+F30A: (1024, 1024, 1920, 24) resident cap=32212254720 cut=0
+smoke-resident: gpu-team, geometry=(33, 21, 39, 7), cap=432432, timeout=274.6s
+smoke-resident: ready/loop/process=0.001/0.000/0.214s, validation=fp64_spots, samples=16
+Live CUDA free=33138868224 total=33670758400; host available=103027879936
+scored: gpu-team, geometry=(1024, 1024, 1920, 24), cap=32212254720, timeout=274.4s
+scored: ready/loop/process=4.426/0.304/25.418s, validation=finite_spots, samples=16
+READY/LOOP/PROCESS=4426.435/304.379/25418.110 ms; validation=finite_spots
+F30A resident: PASS: 

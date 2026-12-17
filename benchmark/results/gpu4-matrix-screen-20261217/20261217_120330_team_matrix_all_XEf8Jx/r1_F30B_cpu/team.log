@@ -1,0 +1,6 @@
+F30B: (1024, 2048, 960, 24) cpu cap=32212254720 cut=0
+smoke-resident: gpu-team, geometry=(21, 33, 39, 7), cap=432432, timeout=274.4s
+smoke-resident: ready/loop/process=0.001/0.000/0.215s, validation=fp64_spots, samples=16
+Live CUDA free=33138868224 total=33670758400; host available=103027195904
+READY/LOOP/PROCESS=117239.058/106801.382/138100.113 ms; validation=finite_spots
+F30B cpu: PASS: 

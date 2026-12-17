@@ -1,0 +1,3 @@
+case,index,variant,status,diagnostic,nx,ny,nz,steps,cap_bytes,validation,node,job,same_shape_short_fp64,ready_ms,loop_ms,process_ms,setup_ms,gather_ms,cpu_plane_updates,gpu_plane_updates,cpu_point_updates,gpu_point_updates,ooc_device_bytes,gpu_streamed_plane_updates,gpu_resident_plane_updates,useful_mixed_work,reference_ready_ratio,fixed33_over_dynamic_ready,parity_sites,matched_node
+S1,0,resident,PASS,,256,256,256,12,268435456,fp64_spots,gpu4,426156,True,33.574306,1.704501,365.13638199539855,15.25849800,15.90290300,0,3048,0,196644768,268435456,,,,,,,
+S1,0,cpu,MISSING,no result.json,256,256,256,12,268435456,fp64_spots,,,False,,,,,,,,,,,,,,,,,

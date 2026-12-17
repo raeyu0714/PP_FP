@@ -1,0 +1,6 @@
+M1: (512, 512, 512, 120) cpu cap=2147483648 cut=0
+smoke-resident: gpu-team, geometry=(33, 21, 39, 7), cap=432432, timeout=274.3s
+smoke-resident: ready/loop/process=0.001/0.000/0.215s, validation=fp64_spots, samples=16
+Live CUDA free=33138868224 total=33670758400; host available=103027056640
+READY/LOOP/PROCESS=29653.592/28979.847/31093.277 ms; validation=finite_spots
+M1 cpu: PASS: 
