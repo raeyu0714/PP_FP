@@ -2,7 +2,56 @@
 
 Self-contained 3D, two-field S7 stencil and a common benchmark. Compares OpenMP CPU-only, CUDA-resident GPU-only, and genuine CPU+GPU Z-slab cooperation with either a fixed or an input-aware split. Hybrid T=1 is the integration baseline, not a claim of speedup over a resident GPU.
 
-## Current results: GPU4 ten-case screen
+## Final-project status (2026-12-18, Taiwan time)
+
+**Research question:** When does CPU stencil work improve end-to-end performance over a strong GPU-only implementation, and how should the two available host cores and GPU memory be allocated?
+
+The latest 51-run ratio screen compiled successfully, passed both CTest tests,
+and passed sampled FP64 and common-site checks. It is an exploratory screen,
+not a confirmation of the selected winners.
+
+| Working set (12 steps) | GPU tail (s) | GPU tail2 (s) | Lowest observed hybrid (s) | Policy | tail2 / hybrid |
+| --- | ---: | ---: | ---: | --- | ---: |
+| 34 GiB | 13.119 | 12.886 | 10.133 | guided | 1.272× |
+| 48 GiB | 33.985 | 32.368 | 31.635 | feedback | 1.023× |
+| 64 GiB (wide) | 74.671 | 70.718 | 64.665 | steal | 1.094× |
+
+Tail2 assigns the second host core to staging copies, not stencil work.
+Each row is one run per policy in separate allocations. Do not infer a
+size-only trend from the wide 64 GiB case. The prior three-set 64 GiB
+confirmation was against tail, not tail2. See [ratio evidence](benchmark/results/gpu4-research-ratio-20261217/README.md)
+and [prior confirmation](benchmark/results/gpu4-matrix-followup-20261217/README.md).
+
+### Next experiments and report
+
+| Suite | Planned jobs | Status |
+| --- | ---: | --- |
+| ratio | 51 | Complete |
+| tile-focus | 48 | Pending |
+| confirm | 54 | Pending |
+| size | 64 | Pending |
+| steps | 122 | Pending |
+| depth | 36 | Pending |
+| cores | 18 | Pending |
+
+```bash
+bash scripts/team_research.sh tile-focus
+bash scripts/team_research.sh confirm
+bash scripts/team_research.sh size
+bash scripts/team_research.sh steps
+bash scripts/team_research.sh depth
+bash scripts/team_research.sh cores
+```
+
+See [research protocol](benchmark/RESEARCH.md) and [15-minute report outline](docs/FINAL_REPORT.md).
+Joint adaptive tiling and mode selection are proposed, not implemented or measured.
+Do not fill missing results with estimates. The upstream CPU/GPU kernels and pins
+remain unchanged. Check allocation limits before long-step runs; report timeouts,
+not fabricated measurements.
+
+---
+
+## Earlier results: GPU4 ten-case screen
 
 **Partial CPU/GPU spill work-sharing was fastest in all five overflow screens.** At 64 GiB and 32 steps, dynamic spill achieved **1.142×** and **1.187×** speedups over the GPU-only resident-tail baseline in the two tested shapes. Fixed 33% also beat GPU-tail in both; dynamic was only about 2% faster than fixed33, so the evidence is stronger for **partial CPU offload** than for the dynamic scheduler itself.
 
@@ -34,9 +83,9 @@ At 64 GiB, dynamic reduced process wall time as well: 182.66 → 165.57 s (O64A)
 
 The complete screen passed all 30 jobs. The 12-step runs use independent FP64 spot checks. For runs longer than 20 steps, including both 64 GiB cases, validation checks finite values and fixed boundaries at selected sites and compares common sites across modes (24 for the overflow cases), not the full FP64 trajectory. The initial incomplete launcher attempt is not part of the table.
 
-### Follow-up experiments
+### Follow-up experiments (completed; historical protocol)
 
-Run all remaining tests without repeating the completed ten-case screen:
+The 36-job follow-up has completed. See [results](benchmark/results/gpu4-matrix-followup-20261217/README.md). To reproduce it without repeating the ten-case screen:
 
 ```bash
 TEAM_MATRIX_PLAN=1 bash scripts/bench.sh team matrix followup
