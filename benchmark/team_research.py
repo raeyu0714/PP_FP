@@ -107,7 +107,7 @@ def plan(suite):
 def env_for(row):
     e={k:v for k,v in os.environ.items() if not k.startswith('PPFP_') and k not in ('OMP_PLACES','ST_KERNEL')}
     x,y,z,steps=row['dims']; plane=16*x*y
-    cap=min(TEN_CAP,plane*z)
+    cap=min(row.get('cap_bytes',TEN_CAP),plane*z)
     variant=row['variant']; depth=row['depth']; cores=row['cores']
     # Keep the full variant label in plan/CSV, decode only for solver dispatch.
     batch_variant=re.fullmatch(r'(steal)(?:-b(4|8|16))?(?:-c(1))?',variant)
@@ -149,6 +149,10 @@ def run(exe,row,out,timeout):
         if m['VALIDATION']!=('fp64_spots' if dims[3]<=20 else 'finite_spots'): raise ValueError('validation scope')
         if dims[3]<=20 and not 0<=float(m['VALIDATION_MAX_RATIO'])<=1: raise ValueError('FP64 spots failed')
         return m,elapsed
+    if 'cap_bytes' in row:
+        from cooperation import full_check
+        errors=full_check(exe,mode,e,timeout)
+        (out/'full_fp64.json').write_text(json.dumps(errors)+'\n')
     # Odd and even steps: same generated input and common sites; compare
     # against independent resident execution before allocating the large grid.
     for nstep in (3,4):
@@ -163,7 +167,17 @@ def run(exe,row,out,timeout):
         parity(ref,probe,nstep)
     free,total=int(ref['CUDA_FREE_BYTES']),int(ref['CUDA_TOTAL_BYTES'])
     if cap+TEN_HEADROOM>free: raise RuntimeError('fixed cap unavailable')
+    if row.get('warmup'):
+        warm,_=invoke('warmup',mode,row['dims'],e)
     m,elapsed=invoke('solver',mode,row['dims'],e)
+    if row.get('warmup'):
+        parity(warm,m,steps)
+    if 'cap_bytes' in row:
+        if len(os.sched_getaffinity(0)) < row['cores']:
+            raise ValueError('insufficient CPU affinity')
+        if mode=='hybrid-team-dynamic' and row['variant']!='fixed0':
+            if int(m['DYNAMIC_CPU_THREADS']) != row['cores']-1 or int(m['CPU_PLANE_UPDATES'])<=0:
+                raise ValueError('missing requested CPU participation')
     if int(m['OOC_CAP_BYTES'])!=cap or int(m['OOC_DEVICE_BYTES'])>cap: raise ValueError('cap changed')
     if mode=='gpu-team-tail' and (int(m['CPU_PLANE_UPDATES'])!=0 or int(m['TAIL_COPY_THREADS'])!=(2 if row['variant']=='tail2' else 1)): raise ValueError('invalid tail baseline')
     if mode=='team-auto':
@@ -232,19 +246,23 @@ def main():
         r=json.loads(f.read_text()); m=r['metrics']; key=tuple(r['dims'])
         status='PASS'
         try:
-            if key in refs: parity(refs[key],m,key[-1])
-            else: refs[key]=m
+            parity_key=(key,row.get('cap_bytes'))
+            if parity_key in refs: parity(refs[parity_key],m,key[-1])
+            else: refs[parity_key]=m
         except ValueError: status='PARITY_FAIL'
         cpu=int(m['CPU_PLANE_UPDATES']); gpu=int(m['GPU_PLANE_UPDATES'])
         results.append(dict(row,index=i,status=status,ready_ms=m['READY_MS'],loop_ms=m['TIME_MS'],
             process_ms=r['process_ms'],cpu_fraction=cpu/(cpu+gpu),cpu_spill_fraction=cpu/max(1,int(m['OOC_TAIL_PLANES'])*key[-1]) if int(m['OOC_TAIL_PLANES']) else '',
             gcells_s=(key[0]-2)*(key[1]-2)*(key[2]-2)*key[-1]/(float(m['READY_MS'])*1e6),
-            physical_overflow=r['physical_overflow'],cap=r['cap'],**{k:m.get(k,'') for k in ('OOC_H2D_BYTES','OOC_D2H_BYTES','OOC_DEVICE_BYTES','OOC_SLAB_PLANES','OOC_TAIL_PLANES','PACK_MS','COMMIT_MS','CPU_MS','WAIT_MS','DYNAMIC_CPU_WAIT_MS','FEEDBACK_FIRST_TILES','FEEDBACK_LAST_TILES','FEEDBACK_CHANGES','TAIL_COPY_THREADS','CPU_BATCH_PLANES','CPU_CLAIM_TILES','CPU_SCRATCH_BYTES','AUTO_MODE','SELECT_MS','VALIDATION','VALIDATION_MAX_RATIO')}))
+            physical_overflow=r['physical_overflow'],cap=r['cap'],**{k:m.get(k,'') for k in ('TEAM_SETUP_MS','TEAM_GATHER_MS','H2D_MS','D2H_MS','KERNEL_MS','DYNAMIC_CPU_THREADS','OOC_H2D_BYTES','OOC_D2H_BYTES','OOC_DEVICE_BYTES','OOC_SLAB_PLANES','OOC_TAIL_PLANES','PACK_MS','COMMIT_MS','CPU_MS','WAIT_MS','DYNAMIC_CPU_WAIT_MS','FEEDBACK_FIRST_TILES','FEEDBACK_LAST_TILES','FEEDBACK_CHANGES','TAIL_COPY_THREADS','CPU_BATCH_PLANES','CPU_CLAIM_TILES','CPU_SCRATCH_BYTES','AUTO_MODE','SELECT_MS','VALIDATION','VALIDATION_MAX_RATIO')}))
     fields=list(dict.fromkeys(k for r in results for k in r))
     with (a.out/'summary.csv').open('w',newline='') as f:
         w=csv.DictWriter(f,fields);w.writeheader();w.writerows(results)
     summarize(results,a.out)
     summarize_report(results,a.out)
+    if rows and rows[0]['group'].startswith('coop-'):
+        from cooperation import report
+        report(results,a.out)
     print('PASS',sum(r['status']=='PASS' for r in results),'/',len(rows))
     if any(r['status']!='PASS' for r in results): raise SystemExit(1)
 

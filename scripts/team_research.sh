@@ -50,6 +50,7 @@ for i,row in enumerate(json.load(open(sys.argv[1]))):
     print(i,row['cores'],sep='\t')
 PY
 echo "Results: $out"
+if [[ -n ${COOP_RESULT_FILE:-} ]]; then printf '%s\n' "$out" > "$COOP_RESULT_FILE"; fi
 printf 'index\tcores\texit\n' > "$out/jobs.tsv"
 while IFS=$'\t' read -r i cores; do
   mkdir -p "$out/$i"
