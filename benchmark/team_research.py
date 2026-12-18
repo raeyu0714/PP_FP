@@ -57,6 +57,15 @@ def plan(suite):
         for gib,wide,fixed in candidates:
             for tile in (0,8,16,32):
                 add('tile-focus',gib,12,['tail','tail2',fixed,'steal'],wide,tile=tile)
+    # Explicit-tile screen after the default-tile candidates lost to tuned
+    # GPU-only. Include the original fixed split and a zero-CPU diagnostic.
+    if suite in ('joint-focus','joint-focus-wide'):
+        selected=[(64,True,'fixed40',(16,32))]
+        if suite=='joint-focus':
+            selected += [(34,False,'fixed33',(8,16)),(48,False,'fixed30',(16,32))]
+        for gib,wide,fixed,tiles in selected:
+            for tile in tiles:
+                add(suite,gib,12,['tail','tail2','fixed0','fixed10','fixed20',fixed,'steal','guided','feedback'],wide,tile=tile)
     return rows
 
 def env_for(row):
@@ -125,7 +134,7 @@ def run(exe,row,out,timeout):
 def main():
     p=argparse.ArgumentParser()
     p.add_argument('action',choices=['plan','run','collect'])
-    p.add_argument('--suite',choices=['all','ratio','size','steps','tile','depth','cores','confirm','tile-focus'],default='all')
+    p.add_argument('--suite',choices=['all','ratio','size','steps','tile','depth','cores','confirm','tile-focus','joint-focus','joint-focus-wide'],default='all')
     p.add_argument('--trials',type=int,default=1)
     p.add_argument('--plan-file',type=Path)
     p.add_argument('--index',type=int)

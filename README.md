@@ -6,48 +6,58 @@ Self-contained 3D, two-field S7 stencil and a common benchmark. Compares OpenMP 
 
 **Research question:** When does CPU stencil work improve end-to-end performance over a strong GPU-only implementation, and how should the two available host cores and GPU memory be allocated?
 
-The latest 51-run ratio screen compiled successfully, passed both CTest tests,
-and passed sampled FP64 and common-site checks. It is an exploratory screen,
-not a confirmation of the selected winners.
+### Latest evidence: confirmation and tile sensitivity
 
-| Working set (12 steps) | GPU tail (s) | GPU tail2 (s) | Lowest observed hybrid (s) | Policy | tail2 / hybrid |
-| --- | ---: | ---: | ---: | --- | ---: |
-| 34 GiB | 13.119 | 12.886 | 10.133 | guided | 1.272× |
-| 48 GiB | 33.985 | 32.368 | 31.635 | feedback | 1.023× |
-| 64 GiB (wide) | 74.671 | 70.718 | 64.665 | steal | 1.094× |
+[Evidence commit `2b90cb5`](https://github.com/raeyu0714/PP_FP/commit/2b90cb5a8bd4c16d98b150efc0b51c6fd34febd8) adds **54/54 confirmation runs and 48/48 tile-focus runs, all PASS**. Both builds and both CTest gates passed. All rows report sampled FP64 and common-site parity; not whole-grid FP64. Each run has its own allocation on GPU4, two host cores, 12 steps, T=2.
 
-Tail2 assigns the second host core to staging copies, not stencil work.
-Each row is one run per policy in separate allocations. Do not infer a
-size-only trend from the wide 64 GiB case. The prior three-set 64 GiB
-confirmation was against tail, not tail2. See [ratio evidence](benchmark/results/gpu4-research-ratio-20261217/README.md)
-and [prior confirmation](benchmark/results/gpu4-matrix-followup-20261217/README.md).
+The earlier [51-run ratio screen](benchmark/results/gpu4-research-ratio-20261217/README.md) was exploratory and is not included in these independent repetitions.
+
+Default tile: median of three per-set `min(tail, tail2) / hybrid` READY ratios:
+
+| Working set | Candidate | Median Hybrid READY (s) | Median speedup | Wins vs both |
+| --- | --- | ---: | ---: | ---: |
+| 34 GiB | feedback | 10.292 | 1.0156× | 3/3 |
+| 48 GiB | steal | 31.557 | 1.0326× | 3/3 |
+| 64 GiB (wide) | guided | 63.329 | 1.1202× | 3/3 |
+
+These candidates were selected from the confirmation results, not independently confirmed as the best policy. The 34 GiB effect is small.
+
+Tile-focus, one run per setting; fastest observed GPU-only and fastest observed Hybrid in this **same screen**, each allowed its own tile:
+
+| Working set | Fastest GPU-only (s) | Tile | Fastest Hybrid (s) | Tile | GPU / Hybrid |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 34 GiB | 9.717 (tail2) | 8 | 9.839 (steal) | 8 | 0.988× |
+| 48 GiB | 25.961 (tail2) | 32 | 26.867 (steal) | 16 | 0.966× |
+| 64 GiB (wide) | 45.347 (tail2) | 32 | 46.599 (steal) | 16 | 0.973× |
+
+**The apparent Hybrid advantage disappears against the tile-tuned GPU control in this screen.** Neither the frozen fixed policy nor steal won against the faster matched GPU-only mode at any of the nine explicit 8/16/32 tile combinations. Guided and feedback were not tested with explicit tiles. The 64 GiB default-tail2 READY time fell from 70.578 to 45.347 s with tile32. This is a single-run exploratory observation, not a verified production rule. See [raw confirmation and tile results](benchmark/results/gpu4-confirm-tile-20261217/README.md).
 
 ### Next experiments and report
 
 | Suite | Planned jobs | Status |
 | --- | ---: | --- |
-| ratio | 51 | Complete |
-| tile-focus | 48 | Pending |
-| confirm | 54 | Pending |
-| size | 64 | Pending |
-| steps | 122 | Pending |
-| depth | 36 | Pending |
-| cores | 18 | Pending |
+| ratio | 51 | Complete (exploratory) |
+| confirm | 54 | Complete (default tile only) |
+| tile-focus | 48 | Complete (exploratory) |
+| joint-focus-wide | 18 | Pending; 64 GiB priority subset |
+| joint-focus | 54 | Pending; includes wide subset |
+| size | 64 | Pending; default tile diagnostic |
+| steps | 122 | Pending; default tile diagnostic |
+| depth | 36 | Pending; default tile diagnostic |
+| cores | 18 | Pending; default tile diagnostic |
+
+Start with the **wide 18-job subset** (a new screen; not an independent confirmation). It tests lower fixed CPU shares and previously untested tuned guided/feedback at tile16/32 against both GPU controls. If useful, run the full suite instead of duplicating the wide subset. Then freeze any candidate and strong GPU controls at their own chosen tiles and repeat independently; do not confuse same-tile ratios with across-tile best comparisons.
 
 ```bash
-bash scripts/team_research.sh tile-focus
-bash scripts/team_research.sh confirm
-bash scripts/team_research.sh size
-bash scripts/team_research.sh steps
-bash scripts/team_research.sh depth
-bash scripts/team_research.sh cores
+bash scripts/team_research.sh plan joint-focus-wide
+bash scripts/team_research.sh joint-focus-wide
+# Or run all three shapes (includes the wide subset):
+bash scripts/team_research.sh joint-focus
 ```
 
-See [research protocol](benchmark/RESEARCH.md) and [15-minute report outline](docs/FINAL_REPORT.md).
-Joint adaptive tiling and mode selection are proposed, not implemented or measured.
-Do not fill missing results with estimates. The upstream CPU/GPU kernels and pins
-remain unchanged. Check allocation limits before long-step runs; report timeouts,
-not fabricated measurements.
+The historical `size`, `steps`, `depth`, and `cores` presets remain unchanged. They are useful for mechanism diagnostics, but do not use their default-tile comparisons to claim speedup over tuned GPU-only. Repeat the chosen mode/tile settings on held-out geometries and steps before proposing a runtime selector.
+
+See [research protocol](benchmark/RESEARCH.md) and [15-minute report outline](docs/FINAL_REPORT.md). Joint adaptive tiling and mode selection remain proposed, not implemented or measured. The upstream CPU/GPU kernels and pins remain unchanged. Do not fill missing results with estimates. Check allocation limits before long runs; report failures and timeouts.
 
 ---
 

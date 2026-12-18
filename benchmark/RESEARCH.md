@@ -78,3 +78,20 @@ allocation, matched sets are not same-allocation experiments.
 The historical ratio CSV is unchanged. To regenerate aggregate tables from
 a copied historical result directory, run the collector with its plan.json
 and directory as --out. The team kernels and pins remain untouched.
+
+## Follow-up after confirmation and tile-focus (`2b90cb5`)
+
+The [102-run evidence](results/gpu4-confirm-tile-20261217/README.md) changes the interpretation: the default-tile speedup does not survive tuned GPU-only comparisons in the single-run tile screen. The fastest tile-focus GPU-only vs Hybrid READY times are 9.717 vs 9.839 s (34 GiB), 25.961 vs 26.867 s (48 GiB), and 45.347 vs 46.599 s (wide 64 GiB). Each mode is allowed its own best observed tile in those descriptive minima; the collector's ratios remain **same-tile** comparisons.
+
+Run the new targeted probe before broad default-tile sweeps:
+
+```bash
+bash scripts/team_research.sh plan joint-focus-wide
+bash scripts/team_research.sh joint-focus-wide  # 18 jobs: wide 64 GiB, tiles 16/32
+# OR (includes the wide subset):
+bash scripts/team_research.sh joint-focus       # 54 jobs: 3 shapes x 2 tiles x 9 variants
+```
+
+The screen retains the originally frozen fixed ratios (33/30/40), adds fixed0 (hybrid-path zero-CPU diagnostic), fixed10 and fixed20, and tests steal, guided, feedback and both GPU-only controls. The wide case comes first in the full suite. Uses the existing solver, same 12 steps, two cores, T=2, buffer cap and validation. Test tile8/16 on 34 GiB and tile16/32 on 48 and 64 GiB. These are screening choices, not guaranteed optima (tile32 is the upper endpoint of the earlier focused screen). Check actual CPU spill fraction because integer tile assignment can quantize fixed percentages. For 64 GiB the prior steal tile16 used ~26.1% of spill instead of the default ~36.2%, motivating the lower ratios. Use the same-tile collector and also compare best GPU vs best Hybrid per geometry across tiles. Independent confirmation must retain the best GPU configuration(s) and use fresh allocations; do not pool a screen with confirmation or treat selected minima as confirmed. Further tile expansion should be considered only with valid capacity and actual tile realization.
+
+If tuned GPU-only still wins, report that negative result rather than force CPU participation. A new integration algorithm would decouple CPU claim size from GPU tile size or schedule host copies and stencil work based on measured critical-path costs. That is a proposed next implementation; no change to kernels in this commit.
