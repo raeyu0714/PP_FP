@@ -1,0 +1,674 @@
+[
+  {
+    "group": "cpu-batch",
+    "dims": [
+      1024,
+      2048,
+      2048,
+      12
+    ],
+    "variant": "tail",
+    "depth": 2,
+    "tile": 16,
+    "cores": 2,
+    "trial": 0
+  },
+  {
+    "group": "cpu-batch",
+    "dims": [
+      1024,
+      2048,
+      2048,
+      12
+    ],
+    "variant": "tail2",
+    "depth": 2,
+    "tile": 16,
+    "cores": 2,
+    "trial": 0
+  },
+  {
+    "group": "cpu-batch",
+    "dims": [
+      1024,
+      2048,
+      2048,
+      12
+    ],
+    "variant": "steal",
+    "depth": 2,
+    "tile": 16,
+    "cores": 2,
+    "trial": 0
+  },
+  {
+    "group": "cpu-batch",
+    "dims": [
+      1024,
+      2048,
+      2048,
+      12
+    ],
+    "variant": "steal-b4",
+    "depth": 2,
+    "tile": 16,
+    "cores": 2,
+    "trial": 0
+  },
+  {
+    "group": "cpu-batch",
+    "dims": [
+      1024,
+      2048,
+      2048,
+      12
+    ],
+    "variant": "steal-b8",
+    "depth": 2,
+    "tile": 16,
+    "cores": 2,
+    "trial": 0
+  },
+  {
+    "group": "cpu-batch",
+    "dims": [
+      1024,
+      2048,
+      2048,
+      12
+    ],
+    "variant": "steal-b16",
+    "depth": 2,
+    "tile": 16,
+    "cores": 2,
+    "trial": 0
+  },
+  {
+    "group": "cpu-batch",
+    "dims": [
+      1024,
+      2048,
+      2048,
+      12
+    ],
+    "variant": "steal-c1",
+    "depth": 2,
+    "tile": 16,
+    "cores": 2,
+    "trial": 0
+  },
+  {
+    "group": "cpu-batch",
+    "dims": [
+      1024,
+      2048,
+      2048,
+      12
+    ],
+    "variant": "steal-b8-c1",
+    "depth": 2,
+    "tile": 16,
+    "cores": 2,
+    "trial": 0
+  },
+  {
+    "group": "cpu-batch",
+    "dims": [
+      1024,
+      2048,
+      2048,
+      12
+    ],
+    "variant": "tail",
+    "depth": 2,
+    "tile": 32,
+    "cores": 2,
+    "trial": 0
+  },
+  {
+    "group": "cpu-batch",
+    "dims": [
+      1024,
+      2048,
+      2048,
+      12
+    ],
+    "variant": "tail2",
+    "depth": 2,
+    "tile": 32,
+    "cores": 2,
+    "trial": 0
+  },
+  {
+    "group": "cpu-batch",
+    "dims": [
+      1024,
+      2048,
+      2048,
+      12
+    ],
+    "variant": "steal",
+    "depth": 2,
+    "tile": 32,
+    "cores": 2,
+    "trial": 0
+  },
+  {
+    "group": "cpu-batch",
+    "dims": [
+      1024,
+      2048,
+      2048,
+      12
+    ],
+    "variant": "steal-b4",
+    "depth": 2,
+    "tile": 32,
+    "cores": 2,
+    "trial": 0
+  },
+  {
+    "group": "cpu-batch",
+    "dims": [
+      1024,
+      2048,
+      2048,
+      12
+    ],
+    "variant": "steal-b8",
+    "depth": 2,
+    "tile": 32,
+    "cores": 2,
+    "trial": 0
+  },
+  {
+    "group": "cpu-batch",
+    "dims": [
+      1024,
+      2048,
+      2048,
+      12
+    ],
+    "variant": "steal-b16",
+    "depth": 2,
+    "tile": 32,
+    "cores": 2,
+    "trial": 0
+  },
+  {
+    "group": "cpu-batch",
+    "dims": [
+      1024,
+      2048,
+      2048,
+      12
+    ],
+    "variant": "steal-c1",
+    "depth": 2,
+    "tile": 32,
+    "cores": 2,
+    "trial": 0
+  },
+  {
+    "group": "cpu-batch",
+    "dims": [
+      1024,
+      2048,
+      2048,
+      12
+    ],
+    "variant": "steal-b8-c1",
+    "depth": 2,
+    "tile": 32,
+    "cores": 2,
+    "trial": 0
+  },
+  {
+    "group": "cpu-batch",
+    "dims": [
+      1024,
+      1024,
+      2176,
+      12
+    ],
+    "variant": "tail",
+    "depth": 2,
+    "tile": 8,
+    "cores": 2,
+    "trial": 0
+  },
+  {
+    "group": "cpu-batch",
+    "dims": [
+      1024,
+      1024,
+      2176,
+      12
+    ],
+    "variant": "tail2",
+    "depth": 2,
+    "tile": 8,
+    "cores": 2,
+    "trial": 0
+  },
+  {
+    "group": "cpu-batch",
+    "dims": [
+      1024,
+      1024,
+      2176,
+      12
+    ],
+    "variant": "steal",
+    "depth": 2,
+    "tile": 8,
+    "cores": 2,
+    "trial": 0
+  },
+  {
+    "group": "cpu-batch",
+    "dims": [
+      1024,
+      1024,
+      2176,
+      12
+    ],
+    "variant": "steal-b4",
+    "depth": 2,
+    "tile": 8,
+    "cores": 2,
+    "trial": 0
+  },
+  {
+    "group": "cpu-batch",
+    "dims": [
+      1024,
+      1024,
+      2176,
+      12
+    ],
+    "variant": "steal-b8",
+    "depth": 2,
+    "tile": 8,
+    "cores": 2,
+    "trial": 0
+  },
+  {
+    "group": "cpu-batch",
+    "dims": [
+      1024,
+      1024,
+      2176,
+      12
+    ],
+    "variant": "steal-b16",
+    "depth": 2,
+    "tile": 8,
+    "cores": 2,
+    "trial": 0
+  },
+  {
+    "group": "cpu-batch",
+    "dims": [
+      1024,
+      1024,
+      2176,
+      12
+    ],
+    "variant": "steal-c1",
+    "depth": 2,
+    "tile": 8,
+    "cores": 2,
+    "trial": 0
+  },
+  {
+    "group": "cpu-batch",
+    "dims": [
+      1024,
+      1024,
+      2176,
+      12
+    ],
+    "variant": "steal-b8-c1",
+    "depth": 2,
+    "tile": 8,
+    "cores": 2,
+    "trial": 0
+  },
+  {
+    "group": "cpu-batch",
+    "dims": [
+      1024,
+      1024,
+      2176,
+      12
+    ],
+    "variant": "tail",
+    "depth": 2,
+    "tile": 16,
+    "cores": 2,
+    "trial": 0
+  },
+  {
+    "group": "cpu-batch",
+    "dims": [
+      1024,
+      1024,
+      2176,
+      12
+    ],
+    "variant": "tail2",
+    "depth": 2,
+    "tile": 16,
+    "cores": 2,
+    "trial": 0
+  },
+  {
+    "group": "cpu-batch",
+    "dims": [
+      1024,
+      1024,
+      2176,
+      12
+    ],
+    "variant": "steal",
+    "depth": 2,
+    "tile": 16,
+    "cores": 2,
+    "trial": 0
+  },
+  {
+    "group": "cpu-batch",
+    "dims": [
+      1024,
+      1024,
+      2176,
+      12
+    ],
+    "variant": "steal-b4",
+    "depth": 2,
+    "tile": 16,
+    "cores": 2,
+    "trial": 0
+  },
+  {
+    "group": "cpu-batch",
+    "dims": [
+      1024,
+      1024,
+      2176,
+      12
+    ],
+    "variant": "steal-b8",
+    "depth": 2,
+    "tile": 16,
+    "cores": 2,
+    "trial": 0
+  },
+  {
+    "group": "cpu-batch",
+    "dims": [
+      1024,
+      1024,
+      2176,
+      12
+    ],
+    "variant": "steal-b16",
+    "depth": 2,
+    "tile": 16,
+    "cores": 2,
+    "trial": 0
+  },
+  {
+    "group": "cpu-batch",
+    "dims": [
+      1024,
+      1024,
+      2176,
+      12
+    ],
+    "variant": "steal-c1",
+    "depth": 2,
+    "tile": 16,
+    "cores": 2,
+    "trial": 0
+  },
+  {
+    "group": "cpu-batch",
+    "dims": [
+      1024,
+      1024,
+      2176,
+      12
+    ],
+    "variant": "steal-b8-c1",
+    "depth": 2,
+    "tile": 16,
+    "cores": 2,
+    "trial": 0
+  },
+  {
+    "group": "cpu-batch",
+    "dims": [
+      1024,
+      1024,
+      3072,
+      12
+    ],
+    "variant": "tail",
+    "depth": 2,
+    "tile": 16,
+    "cores": 2,
+    "trial": 0
+  },
+  {
+    "group": "cpu-batch",
+    "dims": [
+      1024,
+      1024,
+      3072,
+      12
+    ],
+    "variant": "tail2",
+    "depth": 2,
+    "tile": 16,
+    "cores": 2,
+    "trial": 0
+  },
+  {
+    "group": "cpu-batch",
+    "dims": [
+      1024,
+      1024,
+      3072,
+      12
+    ],
+    "variant": "steal",
+    "depth": 2,
+    "tile": 16,
+    "cores": 2,
+    "trial": 0
+  },
+  {
+    "group": "cpu-batch",
+    "dims": [
+      1024,
+      1024,
+      3072,
+      12
+    ],
+    "variant": "steal-b4",
+    "depth": 2,
+    "tile": 16,
+    "cores": 2,
+    "trial": 0
+  },
+  {
+    "group": "cpu-batch",
+    "dims": [
+      1024,
+      1024,
+      3072,
+      12
+    ],
+    "variant": "steal-b8",
+    "depth": 2,
+    "tile": 16,
+    "cores": 2,
+    "trial": 0
+  },
+  {
+    "group": "cpu-batch",
+    "dims": [
+      1024,
+      1024,
+      3072,
+      12
+    ],
+    "variant": "steal-b16",
+    "depth": 2,
+    "tile": 16,
+    "cores": 2,
+    "trial": 0
+  },
+  {
+    "group": "cpu-batch",
+    "dims": [
+      1024,
+      1024,
+      3072,
+      12
+    ],
+    "variant": "steal-c1",
+    "depth": 2,
+    "tile": 16,
+    "cores": 2,
+    "trial": 0
+  },
+  {
+    "group": "cpu-batch",
+    "dims": [
+      1024,
+      1024,
+      3072,
+      12
+    ],
+    "variant": "steal-b8-c1",
+    "depth": 2,
+    "tile": 16,
+    "cores": 2,
+    "trial": 0
+  },
+  {
+    "group": "cpu-batch",
+    "dims": [
+      1024,
+      1024,
+      3072,
+      12
+    ],
+    "variant": "tail",
+    "depth": 2,
+    "tile": 32,
+    "cores": 2,
+    "trial": 0
+  },
+  {
+    "group": "cpu-batch",
+    "dims": [
+      1024,
+      1024,
+      3072,
+      12
+    ],
+    "variant": "tail2",
+    "depth": 2,
+    "tile": 32,
+    "cores": 2,
+    "trial": 0
+  },
+  {
+    "group": "cpu-batch",
+    "dims": [
+      1024,
+      1024,
+      3072,
+      12
+    ],
+    "variant": "steal",
+    "depth": 2,
+    "tile": 32,
+    "cores": 2,
+    "trial": 0
+  },
+  {
+    "group": "cpu-batch",
+    "dims": [
+      1024,
+      1024,
+      3072,
+      12
+    ],
+    "variant": "steal-b4",
+    "depth": 2,
+    "tile": 32,
+    "cores": 2,
+    "trial": 0
+  },
+  {
+    "group": "cpu-batch",
+    "dims": [
+      1024,
+      1024,
+      3072,
+      12
+    ],
+    "variant": "steal-b8",
+    "depth": 2,
+    "tile": 32,
+    "cores": 2,
+    "trial": 0
+  },
+  {
+    "group": "cpu-batch",
+    "dims": [
+      1024,
+      1024,
+      3072,
+      12
+    ],
+    "variant": "steal-b16",
+    "depth": 2,
+    "tile": 32,
+    "cores": 2,
+    "trial": 0
+  },
+  {
+    "group": "cpu-batch",
+    "dims": [
+      1024,
+      1024,
+      3072,
+      12
+    ],
+    "variant": "steal-c1",
+    "depth": 2,
+    "tile": 32,
+    "cores": 2,
+    "trial": 0
+  },
+  {
+    "group": "cpu-batch",
+    "dims": [
+      1024,
+      1024,
+      3072,
+      12
+    ],
+    "variant": "steal-b8-c1",
+    "depth": 2,
+    "tile": 32,
+    "cores": 2,
+    "trial": 0
+  }
+]
