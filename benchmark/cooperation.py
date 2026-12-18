@@ -4,6 +4,8 @@ import csv
 import hashlib
 import json
 import tempfile
+import time
+import sys
 
 import run as fixtures
 from pathlib import Path
@@ -17,8 +19,15 @@ POLICIES = ['tail2', 'fixed30', 'steal', 'guided', 'feedback']
 SIZES = (34, 48, 64)
 
 
-def full_check(exe, mode, env, timeout):
+def full_check(exe, mode, env, timeout, deadline=None):
     """Exercise all cells and fixed faces on small asymmetric fixtures."""
+    def remaining():
+        if deadline is None:
+            return timeout
+        seconds = min(timeout, deadline - time.monotonic())
+        if seconds <= 0:
+            raise TimeoutError('no time for full check')
+        return seconds
     errors = {}
     with tempfile.TemporaryDirectory() as temp:
         src, ref, dst = (Path(temp)/name for name in ('input', 'reference', 'output'))
@@ -30,8 +39,8 @@ def full_check(exe, mode, env, timeout):
             if mode == 'hybrid-team':
                 options['PPFP_CPU_PLANES'] = '4'
             fixtures.make_input(name, src, 4)
-            fixtures.run(exe, 'reference', dims, src, ref, options, timeout)
-            fixtures.run(exe, mode, dims, src, dst, options, timeout)
+            fixtures.run(exe, 'reference', dims, src, ref, options, remaining())
+            fixtures.run(exe, mode, dims, src, dst, options, remaining())
             errors[name] = fixtures.check(name, src, ref, dst, 4)
     return errors
 
@@ -96,11 +105,11 @@ def make_plan(suite, repeats, source=None):
         for cap in (4, 8, 12, 16, 24, 30):
             add(64, POLICIES, cap=cap * GiB)
     elif suite == 'steps':
-        for steps in (2, 4, 12, 20, 32, 64):
+        for steps in (2, 4, 12, 20, 32):
             add(64, POLICIES, steps=steps, wide=True)
     elif suite == 'cores':
-        for cores in (2, 4, 8, 16):
-            add(64, POLICIES, cores=cores, wide=True)
+        add(64, ['tail'], cores=1, wide=True)
+        add(64, ['tail'] + POLICIES, cores=2, wide=True)
     elif suite == 'large':
         add(80, POLICIES)
     elif suite == 'depth':
@@ -155,4 +164,7 @@ if __name__ == '__main__':
     parser.add_argument('--trials', type=int)
     args = parser.parse_args()
     count = args.trials if args.trials is not None else (5 if args.suite == 'confirm' else 1)
-    print(json.dumps(make_plan(args.suite, count, args.source), indent=2))
+    from coop_batch import batches
+    rows = make_plan(args.suite, count, args.source)
+    print(f'{len(rows)} measurements / {len(list(batches(rows)))} planned allocations', file=sys.stderr)
+    print(json.dumps(rows, indent=2))

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run on the Slurm submit host; one GPU allocation per measurement.
+# Run on the Slurm submit host; cooperation suites share short allocations.
 set -euo pipefail
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$root"
@@ -16,6 +16,12 @@ python3 benchmark/team_research.py plan --suite "$suite" --trials "$trials" > "$
 # Optional frozen subset for independent confirmation or resume, using the
 # same row schema as plan.json. Never silently choose winners from timing data.
 if [[ -n ${RESEARCH_PLAN:-} ]]; then cp "$RESEARCH_PLAN" "$out/plan.json"; fi
+python3 - "$out/plan.json" <<'PY' > "$out/queue.tsv"
+import json,sys
+for i,row in enumerate(json.load(open(sys.argv[1]))):
+    if row['cores'] not in (1,2): raise ValueError('at most two CPUs')
+    print(i,row['cores'],sep='\t')
+PY
 cpu=3d9ff171b470b0e744957801ec2591e92e83543a
 gpu=7ab53f4d3a2091288dce31392558433c0be62e86
 stage() {
@@ -32,7 +38,7 @@ stage() {
   [[ $(git -C "$dir" rev-parse HEAD) == "$pin" && -z $(git -C "$dir" status --porcelain) ]]
   printf '%s\n' "$dir"
 }
-slurm=(--input=none -p "${PARTITION:-nvidia}" -N1 -n1 --gres=gpu:nvidia:1 --mem="${TEAM_MEM:-96G}" -t "${RESEARCH_WALLTIME:-00:05:00}")
+slurm=(--input=none -p "${PARTITION:-nvidia}" -N1 -n1 --gres=gpu:nvidia:1 --mem="${TEAM_MEM:-96G}" -t 00:05:00)
 if [[ -n ${RESEARCH_NODE:-} ]]; then slurm+=(--nodelist="$RESEARCH_NODE"); fi
 if [[ -n ${RESEARCH_BIN:-} ]]; then exe=$(realpath "$RESEARCH_BIN"); else
   cpu_dir=$(stage "$cpu"); gpu_dir=$(stage "$gpu")
@@ -44,13 +50,12 @@ fi
 sha256sum "$exe" > "$out/binary.sha256"
 git rev-parse HEAD > "$out/revision.txt"
 printf '%s\n' "$cpu" "$gpu" > "$out/upstream-pins.txt"
-python3 - "$out/plan.json" <<'PY' > "$out/queue.tsv"
-import json,sys
-for i,row in enumerate(json.load(open(sys.argv[1]))):
-    print(i,row['cores'],sep='\t')
-PY
 echo "Results: $out"
 if [[ -n ${COOP_RESULT_FILE:-} ]]; then printf '%s\n' "$out" > "$COOP_RESULT_FILE"; fi
+if [[ ${COOP_BATCH:-0} == 1 ]]; then
+  python3 benchmark/coop_batch.py dispatch "$out" "$exe" "${slurm[@]}"
+  exec python3 benchmark/team_research.py collect --plan-file "$out/plan.json" --out "$out"
+fi
 printf 'index\tcores\texit\n' > "$out/jobs.tsv"
 while IFS=$'\t' read -r i cores; do
   mkdir -p "$out/$i"

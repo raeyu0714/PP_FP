@@ -10,13 +10,14 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT/'benchmark'))
+import coop_batch as batch
 import cooperation as coop
 import team_research as runner
 
 
 class TestCampaign(unittest.TestCase):
     def test_matrix(self):
-        counts = dict(pilot=15, ratio=45, size=31, cap=30, steps=30, cores=20, large=5, depth=20)
+        counts = dict(pilot=15, ratio=45, size=31, cap=30, steps=25, cores=7, large=5, depth=20)
         for suite, count in counts.items():
             rows = coop.make_plan(suite, 1)
             self.assertEqual(len(rows), count)
@@ -31,6 +32,37 @@ class TestCampaign(unittest.TestCase):
                     self.assertGreaterEqual(cap//(16*x*y)//16, row['tile'])
                     self.assertEqual(env['PPFP_DYNAMIC_CHUNK'], '16')
         self.assertEqual(len(runner.plan('final-confirm')), 9)
+
+    def test_packing(self):
+        for suite in ('pilot', 'ratio', 'size', 'steps', 'cores', 'depth', 'cap', 'large'):
+            rows = coop.make_plan(suite, 1 if suite=='ratio' else 2)
+            groups = list(batch.batches(rows))
+            self.assertEqual([i for group in groups for i in group], list(range(len(rows))))
+            for group in groups:
+                self.assertEqual(len({(rows[i]['cores'], rows[i]['trial']) for i in group}), 1)
+                self.assertLessEqual(rows[group[0]]['cores'], 2)
+                self.assertTrue(len(group)==1 or sum(batch.estimate(rows[i]) for i in group)<=260)
+        self.assertEqual(len(list(batch.batches(coop.make_plan('pilot', 1)))), 10)
+        with self.assertRaises(ValueError):
+            list(batch.batches([dict(rows[0],cores=4)]))
+
+    def test_retry_only_unfinished(self):
+        with tempfile.TemporaryDirectory() as d:
+            folder = Path(d)
+            rows = coop.make_plan('pilot',1)[-2:]
+            (folder/'plan.json').write_text(json.dumps(rows))
+            calls = []
+            def fake_srun(cmd, **kwargs):
+                self.assertEqual(cmd[cmd.index('-c')+1], '2')
+                indices = cmd[cmd.index('fake_binary')+1:]
+                calls.append(indices)
+                dest = folder/indices[0]
+                dest.mkdir()
+                (dest/'result.json').write_text('{}')
+                return subprocess.CompletedProcess(cmd,0)
+            with patch.object(subprocess,'run',side_effect=fake_srun):
+                batch.dispatch(folder,'fake_binary',['-t','00:05:00'])
+            self.assertEqual(calls,[['0','1'],['1']])
 
     def test_warmup(self):
         row = coop.make_plan('pilot', 5)[0]

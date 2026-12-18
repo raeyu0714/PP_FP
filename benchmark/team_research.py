@@ -132,7 +132,7 @@ def env_for(row):
         else: e['PPFP_DYNAMIC_POLICY']=variant
     return e,mode,cap
 
-def run(exe,row,out,timeout):
+def run(exe,row,out,timeout,deadline=None):
     out.mkdir(parents=True,exist_ok=True)
     e,mode,cap=env_for(row)
     x,y,z,steps=row['dims']
@@ -140,8 +140,10 @@ def run(exe,row,out,timeout):
     if available_ram()<need: raise RuntimeError('insufficient host RAM')
     def invoke(name,mode,dims,env):
         start=time.monotonic()
+        remaining=timeout if deadline is None else min(timeout,deadline-start)
+        if remaining<=0: raise TimeoutError('Slurm allocation budget exhausted')
         with (out/(name+'.log')).open('w') as log:
-            subprocess.run([str(exe),mode,*map(str,dims),'@generated','@validate'],env=env,stdout=log,stderr=subprocess.STDOUT,check=True,timeout=timeout)
+            subprocess.run([str(exe),mode,*map(str,dims),'@generated','@validate'],env=env,stdout=log,stderr=subprocess.STDOUT,check=True,timeout=remaining)
         elapsed=(time.monotonic()-start)*1000
         m=dict(re.findall(r'\b([A-Za-z_][A-Za-z_0-9]*)=([^\s]+)',(out/(name+'.log')).read_text()))
         if not 0<float(m['TIME_MS'])<=float(m['READY_MS'])<=elapsed+1: raise ValueError('invalid timers')
@@ -151,7 +153,7 @@ def run(exe,row,out,timeout):
         return m,elapsed
     if 'cap_bytes' in row:
         from cooperation import full_check
-        errors=full_check(exe,mode,e,timeout)
+        errors=full_check(exe,mode,e,timeout,deadline)
         (out/'full_fp64.json').write_text(json.dumps(errors)+'\n')
     # Odd and even steps: same generated input and common sites; compare
     # against independent resident execution before allocating the large grid.
@@ -167,8 +169,18 @@ def run(exe,row,out,timeout):
         parity(ref,probe,nstep)
     free,total=int(ref['CUDA_FREE_BYTES']),int(ref['CUDA_TOTAL_BYTES'])
     if cap+TEN_HEADROOM>free: raise RuntimeError('fixed cap unavailable')
+    warm_job=None
     if row.get('warmup'):
-        warm,_=invoke('warmup',mode,row['dims'],e)
+        checkpoint=out/'warmup.json'
+        if deadline is not None and checkpoint.exists():
+            saved=json.loads(checkpoint.read_text())
+            warm,warm_job=saved['metrics'],saved['job']
+        else:
+            warm,warm_ms=invoke('warmup',mode,row['dims'],e)
+            warm_job=os.getenv('SLURM_JOB_ID')
+            checkpoint.write_text(json.dumps(dict(metrics=warm,job=warm_job)))
+            if deadline is not None and deadline-time.monotonic()<1.08*warm_ms/1000+5:
+                raise TimeoutError('defer scored process after warmup')
     m,elapsed=invoke('solver',mode,row['dims'],e)
     if row.get('warmup'):
         parity(warm,m,steps)
@@ -197,7 +209,7 @@ def run(exe,row,out,timeout):
         if int(m['CPU_PLANE_UPDATES'])<=0: raise ValueError('candidate did no CPU stencil work')
         scratch=8*x*y*min(batch+4,int(m['OOC_TAIL_PLANES'])+1) if row['depth']==2 else 0
         if int(m['CPU_SCRATCH_BYTES'])!=scratch: raise ValueError('CPU scratch size mismatch')
-    result=dict(row,mode=mode,cap=cap,physical_overflow=16*x*y*z>total,process_ms=elapsed,metrics=m,
+    result=dict(row,warmup_job=warm_job,mode=mode,cap=cap,physical_overflow=16*x*y*z>total,process_ms=elapsed,metrics=m,
                 job=os.getenv('SLURM_JOB_ID'),node=os.uname().nodename,
                 affinity=sorted(os.sched_getaffinity(0)),revision=subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip())
     (out/'result.json').write_text(json.dumps(result,indent=2)+'\n')
@@ -251,7 +263,7 @@ def main():
             else: refs[parity_key]=m
         except ValueError: status='PARITY_FAIL'
         cpu=int(m['CPU_PLANE_UPDATES']); gpu=int(m['GPU_PLANE_UPDATES'])
-        results.append(dict(row,index=i,status=status,ready_ms=m['READY_MS'],loop_ms=m['TIME_MS'],
+        results.append(dict(row,index=i,status=status,job=r.get('job'),warmup_job=r.get('warmup_job'),ready_ms=m['READY_MS'],loop_ms=m['TIME_MS'],
             process_ms=r['process_ms'],cpu_fraction=cpu/(cpu+gpu),cpu_spill_fraction=cpu/max(1,int(m['OOC_TAIL_PLANES'])*key[-1]) if int(m['OOC_TAIL_PLANES']) else '',
             gcells_s=(key[0]-2)*(key[1]-2)*(key[2]-2)*key[-1]/(float(m['READY_MS'])*1e6),
             physical_overflow=r['physical_overflow'],cap=r['cap'],**{k:m.get(k,'') for k in ('TEAM_SETUP_MS','TEAM_GATHER_MS','H2D_MS','D2H_MS','KERNEL_MS','DYNAMIC_CPU_THREADS','OOC_H2D_BYTES','OOC_D2H_BYTES','OOC_DEVICE_BYTES','OOC_SLAB_PLANES','OOC_TAIL_PLANES','PACK_MS','COMMIT_MS','CPU_MS','WAIT_MS','DYNAMIC_CPU_WAIT_MS','FEEDBACK_FIRST_TILES','FEEDBACK_LAST_TILES','FEEDBACK_CHANGES','TAIL_COPY_THREADS','CPU_BATCH_PLANES','CPU_CLAIM_TILES','CPU_SCRATCH_BYTES','AUTO_MODE','SELECT_MS','VALIDATION','VALIDATION_MAX_RATIO')}))
