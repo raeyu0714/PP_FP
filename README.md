@@ -2,7 +2,7 @@
 
 Self-contained 3D, two-field S7 stencil and a common benchmark. Compares OpenMP CPU-only, CUDA-resident GPU-only, and genuine CPU+GPU Z-slab cooperation with either a fixed or an input-aware split. Hybrid T=1 is the integration baseline, not a claim of speedup over a resident GPU.
 
-## Final-project status (2026-12-18, Taiwan time)
+## Final-project status (2026-12-19, Taiwan time)
 
 **Research question:** When does CPU stencil work improve end-to-end performance over a strong GPU-only implementation, and how should the two available host cores and GPU memory be allocated?
 
@@ -46,37 +46,47 @@ Tail2 won all six shape/tile groups in this screen. The 64 GiB difference is sma
 
 ### Experimental CPU-local blocking
 
-The new CPU batch implementation keeps GPU tile ownership and cap unchanged. Within a claimed range, two-step CPU computation can process smaller independent Z batches with their own halos. The same intermediate buffer is reused. On the wide geometry at GPU tile16, the old nominal maximum scratch is 576 MiB; a CPU batch of 8 reduces it to 192 MiB (two FP32 fields, including four halo planes). Smaller batches can duplicate first-step halo work, so elapsed-time benefit is **unmeasured**. One-tile CPU claims are also an opt-in alternative to the historical up-to-two-tile claims. The default policy and GPU controls are unchanged.
+The new CPU batch implementation keeps GPU tile ownership and cap unchanged. Within a claimed range, two-step CPU computation can process smaller independent Z batches with their own halos. The same intermediate buffer is reused. On the wide geometry at GPU tile16, the old nominal maximum scratch is 576 MiB; a CPU batch of 8 reduces it to 192 MiB (two FP32 fields, including four halo planes). Smaller batches can duplicate first-step halo work, so elapsed-time benefit was unmeasured at implementation time. One-tile CPU claims are also an opt-in alternative to the historical up-to-two-tile claims. The default policy and GPU controls are unchanged.
 
-### Next experiments and report
+### CPU-local batching results (2026-12-19, Taiwan time)
+
+[Evidence commit `75ea898`](https://github.com/raeyu0714/PP_FP/commit/75ea89864fd0a16c080eae77301581a5f2de0c82): **48/48 PASS**, build and 3/3 CTest passed, sampled FP64 and common-site parity. One run per configuration, 12 steps, two cores, separate allocations. Cross-tile descriptive minima:
+
+| Working set | Fastest GPU-only (s, tile) | Fastest Hybrid (s, tile) | Relative Hybrid |
+| --- | ---: | ---: | --- |
+| 34 GiB | tail2 9.625, 16 | steal 9.952, 8 | slower |
+| 48 GiB | tail2 25.529, 32 | steal-b8-c1 26.576, 32 | slower |
+| 64 GiB (wide) | tail2 45.137, 16 | steal 45.009, 16 | 1.0028× speedup |
+
+The wide case differs by only 127.587 ms. The preceding joint screen slightly favored tail2, so the evidence indicates a near tie, not a robust Hybrid win. Default steal remains the fastest wide Hybrid in this screen. Batch8 reduced scratch from 576 to 192 MiB but took 46.539 s rather than 45.009 s at tile16. No smaller-batch performance benefit is established. See [raw CPU-batch screen](benchmark/results/gpu4-cpu-batch-20261218/README.md).
+
+### Conservative automatic dispatch (new, not yet GPU4-validated)
+
+`team-auto` selects resident GPU when the full FP32 double buffer fits the available cap (if no explicit budget is supplied, keep 256 MiB headroom when possible). Otherwise it chooses the feasible power-of-two tile (up to 32 owned Z planes) minimizing modeled GPU-only U/V payload across all epochs, including halo transfers, initial upload and final gather. It uses two staging threads only when two host cores are available, otherwise one. The measured Hybrid advantage is not robust, so this conservative selector **does not automatically assign CPU stencil cells**; explicit Hybrid modes remain available. This is a geometry/cap/step-aware heuristic, not a measured runtime autotuner or a guarantee of fastest elapsed time.
+
+### Remaining report experiments (compact frozen plan)
 
 | Suite | Planned jobs | Status |
 | --- | ---: | --- |
 | ratio | 51 | Complete (exploratory) |
-| confirm | 54 | Complete (default tile only) |
+| confirm | 54 | Complete (default tile) |
 | tile-focus | 48 | Complete (exploratory) |
 | joint-focus | 54 | Complete (exploratory) |
-| cpu-batch-wide | 16 | Pending; 64 GiB priority subset |
-| cpu-batch | 48 | Pending; includes wide subset |
-| size | 64 | Pending; default tile diagnostic |
-| steps | 122 | Pending; default tile diagnostic |
-| depth | 36 | Pending; default tile diagnostic |
-| cores | 18 | Pending; default tile diagnostic |
-
-Start with the **wide 16-job subset**. At GPU tile16 and tile32, it compares tail, tail2, the original steal, CPU-local batches 4/8/16, one-tile claims, and batch8 with one-tile claims. The original defaults are retained to distinguish kernel/host-processing improvements from allocation noise. Run the full suite instead if all three shapes are desired; neither is an independent confirmation.
+| cpu-batch | 48 | Complete (exploratory) |
+| final-confirm | 27 | Pending; primary report evidence |
+| report-scale | 24 | Pending; compact size/steps sweep |
+| report-mechanisms | 9 | Pending; optional depth/core diagnostics |
 
 ```bash
-bash scripts/team_research.sh plan cpu-batch-wide
-bash scripts/team_research.sh cpu-batch-wide
-# Or all three shapes (includes the wide subset):
-bash scripts/team_research.sh cpu-batch
+bash scripts/team_research.sh plan final-confirm
+bash scripts/team_research.sh final-confirm     # three independent sets
+bash scripts/team_research.sh report-scale     # 24 one-run diagnostics
+bash scripts/team_research.sh report-mechanisms # optional 9
 ```
 
-After the screen, freeze the strong GPU controls and selected Hybrid configuration(s) at their own tiles, then repeat independently. Do not use a single-run 0.43% difference as a stable ranking.
+Final confirmation freezes the earlier observed strong GPU control and credible Hybrid candidate per shape (34 GiB: tail2/16, guided/8; 48 GiB: tail2/32, guided/32; wide 64 GiB: tail2/16, steal/16), plus the new automatic selector. Do not tune on these repeats. The new report collector compares prescribed configurations even where tile sizes differ and retains per-set ratios and ranges. All modes run in separate allocations. Report-scale uses new compact 16/28/32/40/56 GiB size points and 4/20/32 steps on the wide geometry. These single-run diagnostic points are not confirmation; the 32-step cases use finite/fixed sampled parity rather than independent FP64. The optional mechanics suite compares depth and one/two host cores.
 
-The historical `size`, `steps`, `depth`, and `cores` presets remain unchanged. They are useful for mechanism diagnostics, but do not use their default-tile comparisons to claim speedup over tuned GPU-only. Repeat the chosen mode/tile settings on held-out geometries and steps before proposing a runtime selector.
-
-See [research protocol](benchmark/RESEARCH.md) and [15-minute report outline](docs/FINAL_REPORT.md). Joint adaptive tiling and mode selection remain proposed, not implemented or measured. The upstream CPU/GPU kernels and pins remain unchanged. Do not fill missing results with estimates. Check allocation limits before long runs; report failures and timeouts.
+The original size, steps, depth and cores presets remain available but are not required for the 15-minute report; they use default tile and would not establish a tuned-GPU win. See [research protocol](benchmark/RESEARCH.md) and [15-minute report outline](docs/FINAL_REPORT.md). The upstream CPU/GPU kernels and pins remain unchanged. Do not fill missing results with estimates. Check allocation limits and retain failures/timeouts.
 
 ---
 

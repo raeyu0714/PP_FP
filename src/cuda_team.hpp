@@ -173,7 +173,10 @@ Result run_team(Shape s,const std::string& mode,std::vector<float>& state,int fi
     CUDA(cudaMemGetInfo(&free,&total));
     const auto begin=Clock::now();
     const char* bytes=std::getenv("PPFP_OOC_BYTES");
-    const auto cap=bytes?ooc_budget(bytes):free;
+    // Automatic direct CLI use leaves headroom for CUDA allocations. An
+    // explicit equal-cap benchmark budget is preserved without adjustment.
+    const auto reserve=std::size_t(256)<<20;
+    const auto cap=bytes?ooc_budget(bytes):(mode=="team-auto"&&free>reserve?free-reserve:free);
     const char* env=std::getenv("PPFP_TEAM_T");
     if(env&&std::strcmp(env,"1")&&std::strcmp(env,"2"))
         throw std::invalid_argument("PPFP_TEAM_T must be 1 or 2");
@@ -181,12 +184,32 @@ Result run_team(Shape s,const std::string& mode,std::vector<float>& state,int fi
     Result r;
     if(s.steps) {
         const auto limit=std::min(cap,free);
-        if(mode=="gpu-team") {
+        if(mode=="team-auto") {
+            const auto selection=Clock::now();
+            int cores=omp_get_max_threads();
+#if defined(__linux__)
+            cpu_set_t allowed;
+            if(sched_getaffinity(0,sizeof(allowed),&allowed)==0)
+                cores=std::min(cores,CPU_COUNT(&allowed));
+#endif
+            const auto plan=auto_tail_plan(s,limit,depth,cores);
+            const double select_ms=since(selection);
+            if(plan.resident) {
+                const bool naive=!env&&!gpu_dispatch(s.nx,s.ny,s.nz,s.steps).tiled;
+                r=team_resident(s,state,limit,plan.depth,naive);
+                r.auto_mode="resident";
+            } else {
+                r=team_tail(s,state,limit,plan.depth,false,plan.tile,plan.copy_threads);
+                r.auto_mode=plan.copy_threads==2?"tail2":"tail";
+            }
+            r.select=select_ms;
+        } else if(mode=="gpu-team") {
             const bool naive=!env&&!gpu_dispatch(s.nx,s.ny,s.nz,s.steps).tiled;
             r=team_resident(s,state,limit,depth,naive);
         } else if(mode=="hybrid-team")r=team_hybrid(s,state,limit,depth,fixed);
         else r=team_tail(s,state,limit,depth,mode=="hybrid-team-dynamic");
     }
+    if(mode=="team-auto"&&!s.steps)r.auto_mode="noop";
     r.ready_ms=since(begin);r.ooc_cap=cap;r.cuda_free=free;r.cuda_total=total;
     return r;
 }

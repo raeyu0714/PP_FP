@@ -75,6 +75,33 @@ def plan(suite):
         for gib,wide,tiles in selected:
             for tile in tiles:
                 add(suite,gib,12,['tail','tail2','steal','steal-b4','steal-b8','steal-b16','steal-c1','steal-b8-c1'],wide,tile=tile)
+    # Freeze the strongest tested GPU baselines and plausible genuine CPU
+    # candidates before independent repeats; their tiles may differ.
+    if suite=='final-confirm':
+        for gib,wide,gpu_tile,hybrid_tile,hybrid in [
+                (34,False,16,8,'guided'),(48,False,32,32,'guided'),(64,True,16,16,'steal')]:
+            add(suite,gib,12,['tail2'],wide,tile=gpu_tile)
+            add(suite,gib,12,[hybrid],wide,tile=hybrid_tile)
+            add(suite,gib,12,['auto'],wide)
+    # Compact held-out diagnostic points rather than the full default-tile
+    # campaign. No tuning on these results before reporting them.
+    if suite=='report-scale':
+        for gib in (16,28):
+            add('report-size',gib,12,['resident','resident-hybrid16','auto'])
+        for gib,tile,htile in [(32,16,8),(40,32,32),(56,32,32)]:
+            add('report-size',gib,12,['tail2'],tile=tile)
+            add('report-size',gib,12,['guided'],tile=htile)
+            add('report-size',gib,12,['auto'])
+        for steps in (4,20,32):
+            add('report-steps',64,steps,['tail2','steal'],True,tile=16)
+            add('report-steps',64,steps,['auto'],True)
+    if suite=='report-mechanisms':
+        add(suite,64,12,['tail'],True,tile=16,cores=1)
+        add(suite,64,12,['auto'],True,cores=1)
+        add(suite,64,12,['tail','tail2','steal'],True,tile=16)
+        add(suite,64,12,['auto'],True)
+        add(suite,64,12,['tail2','steal'],True,depth=1,tile=16)
+        add(suite,64,12,['auto'],True,depth=1)
     return rows
 
 def env_for(row):
@@ -96,6 +123,7 @@ def env_for(row):
     if variant.startswith('resident-hybrid'):
         mode='hybrid-team'; e['PPFP_CPU_PLANES']=variant.removeprefix('resident-hybrid')
     elif variant=='resident': mode='gpu-team'
+    elif variant=='auto': mode='team-auto'
     elif variant in ('tail','tail2'):
         mode='gpu-team-tail'; e['PPFP_TAIL_COPY_THREADS']=str(2 if variant=='tail2' else 1)
     else:
@@ -129,7 +157,7 @@ def run(exe,row,out,timeout):
         for k in ('PPFP_DYNAMIC_CHUNK','PPFP_TAIL_TILE_MIB','PPFP_TAIL_COPY_THREADS','PPFP_DYNAMIC_FIXED_PERCENT','PPFP_DYNAMIC_POLICY','PPFP_CPU_PLANES'):
             se.pop(k,None)
         ref,_=invoke('smoke-resident-'+str(nstep),'gpu-team',small,se)
-        ve=dict(e,PPFP_VALIDATION_CUT='4',PPFP_OOC_BYTES=str(sp*(40 if mode in ('gpu-team-tail','hybrid-team-dynamic') else 65)))
+        ve=dict(e,PPFP_VALIDATION_CUT='4',PPFP_OOC_BYTES=str(sp*(40 if mode in ('gpu-team-tail','hybrid-team-dynamic','team-auto') else 65)))
         if mode=='hybrid-team': ve['PPFP_CPU_PLANES']='4'
         probe,_=invoke('smoke-variant-'+str(nstep),mode,small,ve)
         parity(ref,probe,nstep)
@@ -138,6 +166,13 @@ def run(exe,row,out,timeout):
     m,elapsed=invoke('solver',mode,row['dims'],e)
     if int(m['OOC_CAP_BYTES'])!=cap or int(m['OOC_DEVICE_BYTES'])>cap: raise ValueError('cap changed')
     if mode=='gpu-team-tail' and (int(m['CPU_PLANE_UPDATES'])!=0 or int(m['TAIL_COPY_THREADS'])!=(2 if row['variant']=='tail2' else 1)): raise ValueError('invalid tail baseline')
+    if mode=='team-auto':
+        fit=cap//(16*x*y)>=z
+        expected='resident' if fit else ('tail2' if min(row['cores'],len(os.sched_getaffinity(0)))>=2 else 'tail')
+        if m['AUTO_MODE']!=expected or int(m['CPU_PLANE_UPDATES'])!=0:
+            raise ValueError('invalid automatic mode')
+        if not fit and (int(m['TAIL_COPY_THREADS'])!=(2 if expected=='tail2' else 1) or not 1<=int(m['OOC_SLAB_PLANES'])<=32):
+            raise ValueError('invalid automatic tile or staging allocation')
     if row['tile'] and int(m['OOC_SLAB_PLANES'])!=row['tile']: raise ValueError('requested tile not realized')
     if int(m['TEAM_T'])!=row['depth']: raise ValueError('depth changed')
     if row['variant'].startswith('steal-'):
@@ -157,7 +192,7 @@ def run(exe,row,out,timeout):
 def main():
     p=argparse.ArgumentParser()
     p.add_argument('action',choices=['plan','run','collect'])
-    p.add_argument('--suite',choices=['all','ratio','size','steps','tile','depth','cores','confirm','tile-focus','joint-focus','joint-focus-wide','cpu-batch','cpu-batch-wide'],default='all')
+    p.add_argument('--suite',choices=['all','ratio','size','steps','tile','depth','cores','confirm','tile-focus','joint-focus','joint-focus-wide','cpu-batch','cpu-batch-wide','final-confirm','report-scale','report-mechanisms'],default='all')
     p.add_argument('--trials',type=int,default=1)
     p.add_argument('--plan-file',type=Path)
     p.add_argument('--index',type=int)
@@ -170,7 +205,7 @@ def main():
         base=plan(a.suite)
         rows=[]
         for trial in range(a.trials):
-            if a.suite=='confirm':
+            if a.suite in ('confirm','final-confirm'):
                 # Rotate variants within each geometry; reverse geometry
                 # order on alternating repetitions. Each row still uses its
                 # own allocation, so these are matched sets, not simultaneous.
@@ -204,11 +239,12 @@ def main():
         results.append(dict(row,index=i,status=status,ready_ms=m['READY_MS'],loop_ms=m['TIME_MS'],
             process_ms=r['process_ms'],cpu_fraction=cpu/(cpu+gpu),cpu_spill_fraction=cpu/max(1,int(m['OOC_TAIL_PLANES'])*key[-1]) if int(m['OOC_TAIL_PLANES']) else '',
             gcells_s=(key[0]-2)*(key[1]-2)*(key[2]-2)*key[-1]/(float(m['READY_MS'])*1e6),
-            physical_overflow=r['physical_overflow'],cap=r['cap'],**{k:m.get(k,'') for k in ('OOC_H2D_BYTES','OOC_D2H_BYTES','OOC_DEVICE_BYTES','OOC_SLAB_PLANES','OOC_TAIL_PLANES','PACK_MS','COMMIT_MS','CPU_MS','WAIT_MS','DYNAMIC_CPU_WAIT_MS','FEEDBACK_FIRST_TILES','FEEDBACK_LAST_TILES','FEEDBACK_CHANGES','TAIL_COPY_THREADS','CPU_BATCH_PLANES','CPU_CLAIM_TILES','CPU_SCRATCH_BYTES','VALIDATION','VALIDATION_MAX_RATIO')}))
+            physical_overflow=r['physical_overflow'],cap=r['cap'],**{k:m.get(k,'') for k in ('OOC_H2D_BYTES','OOC_D2H_BYTES','OOC_DEVICE_BYTES','OOC_SLAB_PLANES','OOC_TAIL_PLANES','PACK_MS','COMMIT_MS','CPU_MS','WAIT_MS','DYNAMIC_CPU_WAIT_MS','FEEDBACK_FIRST_TILES','FEEDBACK_LAST_TILES','FEEDBACK_CHANGES','TAIL_COPY_THREADS','CPU_BATCH_PLANES','CPU_CLAIM_TILES','CPU_SCRATCH_BYTES','AUTO_MODE','SELECT_MS','VALIDATION','VALIDATION_MAX_RATIO')}))
     fields=list(dict.fromkeys(k for r in results for k in r))
     with (a.out/'summary.csv').open('w',newline='') as f:
         w=csv.DictWriter(f,fields);w.writeheader();w.writerows(results)
     summarize(results,a.out)
+    summarize_report(results,a.out)
     print('PASS',sum(r['status']=='PASS' for r in results),'/',len(rows))
     if any(r['status']!='PASS' for r in results): raise SystemExit(1)
 
@@ -246,6 +282,54 @@ def summarize(rows,out):
                     max_faster_gpu_control_over_variant=max(ratios) if ratios else '',
                     wins_vs_both_gpu_controls=sum(x>1 for x in ratios)))
     for name,items in [('aggregate.csv',aggregates),('matched_comparisons.csv',comparisons)]:
+        with (out/name).open('w',newline='') as f:
+            if items:
+                w=csv.DictWriter(f,list(items[0]));w.writeheader();w.writerows(items)
+
+def summarize_report(rows,out):
+    """Compare each frozen control and candidate at its own prescribed tile.
+
+    Only the new compact report suites participate. Historical same-tile
+    comparisons are unchanged. Failed/missing rows cannot yield a ratio.
+    """
+    groups={}
+    for r in rows:
+        if r['group'] not in ('final-confirm','report-size','report-steps','report-mechanisms'):
+            continue
+        key=(r['group'],tuple(r['dims']),r['depth'],r['cores'])
+        groups.setdefault(key,{}).setdefault(r['trial'],[]).append(r)
+    comparisons=[]; summaries=[]
+    for (group,dims,depth,cores),trials in groups.items():
+        scope=dict(group=group,dims=list(dims),depth=depth,cores=cores)
+        base_variants={r['variant'] for rs in trials.values() for r in rs}
+        control=next(v for v in ('resident','tail2','tail') if v in base_variants)
+        variants=sorted(base_variants-{control})
+        for v in variants:
+            records=[]; planned=0
+            for trial,rs in sorted(trials.items()):
+                by={r['variant']:r for r in rs}
+                if len(by)!=len(rs): raise ValueError('report variants must be unique per matched set')
+                if v not in by:continue
+                planned+=1
+                a=by.get(control); b=by[v]
+                if not a or a['status']!='PASS' or b['status']!='PASS':continue
+                ratio=float(a['ready_ms'])/float(b['ready_ms'])
+                record=dict(scope,trial=trial,control=control,control_tile=a['tile'],
+                    candidate=v,candidate_tile=b['tile'],realized_tile=b.get('OOC_SLAB_PLANES',''),
+                    auto_mode=b.get('AUTO_MODE',''),control_ready_ms=float(a['ready_ms']),
+                    candidate_ready_ms=float(b['ready_ms']),control_over_candidate=ratio)
+                comparisons.append(record);records.append(record)
+            if records:
+                ratios=[r['control_over_candidate'] for r in records]
+                summaries.append(dict(scope,control=control,candidate=v,
+                    planned_sets=planned,valid_sets=len(records),
+                    control_ready_median_ms=median(r['control_ready_ms'] for r in records),
+                    candidate_ready_median_ms=median(r['candidate_ready_ms'] for r in records),
+                    median_control_over_candidate=median(ratios),
+                    min_control_over_candidate=min(ratios),max_control_over_candidate=max(ratios),
+                    wins=sum(x>1 for x in ratios)))
+    for name,items in [('report_matched.csv',comparisons),('report_aggregate.csv',summaries)]:
+        if not groups:continue
         with (out/name).open('w',newline='') as f:
             if items:
                 w=csv.DictWriter(f,list(items[0]));w.writeheader();w.writerows(items)

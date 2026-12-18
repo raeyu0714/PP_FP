@@ -112,3 +112,21 @@ bash scripts/team_research.sh cpu-batch       # 48 jobs
 ```
 
 Each tile includes tail, tail2, steal, steal-b4, steal-b8, steal-b16, steal-c1, steal-b8-c1 (b = CPU sub-batch planes, c = CPU claim tiles). The collector verifies candidate CPU work and realized settings. On 64 GiB tile16, the nominal T=2 scratch falls from 576 MiB to 192 MiB with b8; halo recomputation can trade off memory locality. Tune only on this screen, then independently confirm the best observed GPU and Hybrid configurations (including distinct tiles where appropriate). If Hybrid does not win, retain the negative result and choose GPU-only for the measured case rather than force CPU work. The proposed automatic mode-selection policy has not yet been implemented.
+
+## Report closure after CPU-batch screen (`75ea898`)
+
+[48/48 PASS](results/gpu4-cpu-batch-20261218/README.md) (3/3 CTest). The wide 64 GiB single-run minimum is 45.009 s steal vs 45.137 s tail2 (0.28% advantage), whereas the previous joint screen favored tail2 by 0.43%. Batch8 reduces scratch to 192 MiB but slows compared with default steal (576 MiB). Stop screening ever more batch sizes for the main report. The appropriate claim is a measured near tie until independent confirmation.
+
+### Capacity/traffic-aware automatic dispatch
+
+The `team-auto` integration mode reads available CUDA memory and the requested cap (or reserves 256 MiB when possible if none is requested), checks whether the full double buffer fits, and otherwise searches feasible powers-of-two tiles through 32. For slot count, tile, resident and streamed planes use the same geometry as the GPU-only tail path. If `R` resident planes, `K` streamed planes, `N` streamed tiles, and epoch depth `t`, the modeled GPU-only host payload per epoch in U+V plane pairs is `2K+1+2t(N-1)`; add resident initialization and gather `2R-depth` and handle an odd final epoch. Choose minimum total payload, breaking ties in favor of smaller tiles. This model ignores PCIe/host overlap, allocation costs, cache and GPU kernel throughput, so it is not a proof of minimum READY_MS. Select tail2 only with two available host cores, else tail. Keep original GPU and Hybrid modes unchanged and do not auto-enable CPU stencil until there is robust evidence. The policy is opt-in and not a runtime benchmark. `AUTO_MODE`, realized tile, staging threads and `SELECT_MS` are recorded; selection time is included in READY_MS. Host capacity and explicit payload iteration tests pass; CUDA execution and timings are unmeasured.
+
+### Fixed report campaign
+
+```bash
+bash scripts/team_research.sh final-confirm      # 27 jobs; default 3 sets
+bash scripts/team_research.sh report-scale       # 24 jobs
+bash scripts/team_research.sh report-mechanisms  # optional 9 jobs
+```
+
+Use the 27-job confirmation first. Each set contains tail2 at the best observed fixed tile, the credible genuine hybrid at its own frozen tile, and auto for 34/48/64 GiB. Rotate modes per trial and reverse geometry order. Do not include previous screens in these repeats. Controls are tail2, not the minimum of new controls chosen after timing. The collector adds `report_matched.csv` and `report_aggregate.csv`; compare fixed control to candidate across prescribed tiles, retain per-set ratios, medians, ranges and wins; exclude failed/missing pairs. `report-scale` covers 16/28/32/40/56 GiB at 12 steps (resident versus fixed hybrid and auto when fitting; tail2 versus guided plus auto when overflowing) and 64 GiB wide at 4/20/32 steps (tail2/steal/auto). These are descriptive hold-out diagnostics, not repeated claims. `report-mechanisms` compares 64 GiB with one or two host cores and T=1/T=2, keeping per-core/depth matched comparisons separate. No need to execute all 240 old default-tile size/steps/depth/cores jobs for a 15-minute report. No synthetic numbers in the deck.

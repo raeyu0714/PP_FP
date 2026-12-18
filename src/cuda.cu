@@ -1,6 +1,7 @@
 #include "solver.hpp"
 #include "ooc.hpp"
 #include "tail_cpu.hpp"
+#include "tail_auto.hpp"
 #include <cstdlib>
 #include <cuda_runtime.h>
 #ifdef PPFP_UPSTREAM_GPU
@@ -417,7 +418,7 @@ Result resident_halo(Shape s,std::vector<float>& state,int k,HaloMode mode) {
 #endif
 }
 Result solve_cuda(Shape s,const std::string& mode,std::vector<float>& state,int fixed) {
-    if(mode=="gpu-team"||mode=="gpu-team-tail"||mode=="hybrid-team"||mode=="hybrid-team-dynamic") {
+    if(mode=="gpu-team"||mode=="gpu-team-tail"||mode=="hybrid-team"||mode=="hybrid-team-dynamic"||mode=="team-auto") {
 #ifdef PPFP_UPSTREAM_GPU
         return run_team(s,mode,state,fixed);
 #else

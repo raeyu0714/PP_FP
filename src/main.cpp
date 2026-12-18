@@ -75,10 +75,10 @@ template<class T> static void save(const char* name,const std::vector<T>& data) 
 }
 int main(int argc,char** argv) try {
     using namespace pp;
-    if(argc!=8) throw std::runtime_error("usage: ppfp cpu|gpu|gpu-ooc|gpu-team|gpu-team-tail|hybrid-team|hybrid-team-dynamic|hybrid-fixed|hybrid-adaptive|halo-sync|halo-overlap|halo-early|halo-direct|hybrid-point|gpu-point-matched|gpu-point-batched|reference NX NY NZ STEPS INPUT OUTPUT");
+    if(argc!=8) throw std::runtime_error("usage: ppfp cpu|gpu|gpu-ooc|gpu-team|gpu-team-tail|team-auto|hybrid-team|hybrid-team-dynamic|hybrid-fixed|hybrid-adaptive|halo-sync|halo-overlap|halo-early|halo-direct|hybrid-point|gpu-point-matched|gpu-point-batched|reference NX NY NZ STEPS INPUT OUTPUT");
     const std::string mode=argv[1];
     const bool dynamic=mode=="hybrid-team-dynamic";
-    const bool team=dynamic||mode=="gpu-team"||mode=="gpu-team-tail"||mode=="hybrid-team";
+    const bool team=dynamic||mode=="gpu-team"||mode=="gpu-team-tail"||mode=="hybrid-team"||mode=="team-auto";
     if(!team&&mode!="cpu"&&mode!="reference"&&mode!="gpu"&&mode!="gpu-ooc"&&mode!="hybrid-fixed"&&mode!="hybrid-adaptive"&&mode!="halo-sync"&&mode!="halo-overlap"&&mode!="halo-early"&&mode!="halo-direct"&&mode!="hybrid-point"
        &&mode!="gpu-point-matched"&&mode!="gpu-point-batched")
         throw std::runtime_error("unknown mode");
@@ -154,6 +154,7 @@ int main(int argc,char** argv) try {
     if(team)
         std::cout<<"TAIL_COPY_THREADS="<<r.tail_copy_threads<<"\nFEEDBACK_FIRST_TILES="<<r.feedback_first_tiles
                  <<"\nFEEDBACK_LAST_TILES="<<r.feedback_last_tiles<<"\nFEEDBACK_CHANGES="<<r.feedback_changes<<'\n';
+    if(mode=="team-auto") std::cout<<"AUTO_MODE="<<r.auto_mode<<'\n';
     if(dynamic)
         std::cout<<"DYNAMIC_EPOCHS="<<r.dynamic_epochs<<"\nDYNAMIC_CPU_CLAIMS="<<r.dynamic_cpu_claims
                  <<"\nDYNAMIC_CPU_TILES="<<r.dynamic_cpu_tiles<<"\nDYNAMIC_GPU_CLAIMS="<<r.ooc_slabs

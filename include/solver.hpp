@@ -31,6 +31,7 @@ struct Result {
     std::size_t cpu_scratch_bytes=0;
     std::size_t cuda_free=0,cuda_total=0;
     int first=0,last=0,changes=0;
+    std::string auto_mode;
     long long cpu_plane_updates=0,gpu_plane_updates=0;
 };
 Result solve_cuda(Shape s,const std::string& mode,std::vector<float>& state,int fixed);

@@ -68,7 +68,7 @@ public:
     }
 };
 
-Result team_tail(Shape s, std::vector<float>& state, std::size_t cap, int depth,bool dynamic=false) {
+Result team_tail(Shape s, std::vector<float>& state, std::size_t cap, int depth,bool dynamic=false,int auto_tile=0,int auto_copy_threads=0) {
     Result r;
     r.ooc_cap = cap;
     if (!s.steps) return r;
@@ -87,13 +87,14 @@ Result team_tail(Shape s, std::vector<float>& state, std::size_t cap, int depth,
     const int slots = budget >= min_res + 6 * depth ? 2 : 1;
     // Bound pinned memory and the cost of displacing otherwise resident data.
     const int preferred = std::max(depth, int(std::min<std::size_t>(16, (32u<<20) / (2*bytes))));
-    const int requested = tail_env("PPFP_DYNAMIC_CHUNK",0,depth,64);
+    const int requested = auto_tile?auto_tile:tail_env("PPFP_DYNAMIC_CHUNK",0,depth,64);
     // Keep the historical 64 MiB / 32-plane cap unless explicitly expanded.
-    const int tile_mib=tail_env("PPFP_TAIL_TILE_MIB",64,64,1024);
+    const int tile_mib=auto_tile?1024:tail_env("PPFP_TAIL_TILE_MIB",64,64,1024);
     const int tile_limit = std::max(depth,int(std::min<std::size_t>(
         tile_mib==64?32:64,(std::size_t(tile_mib)<<20)/(2*bytes))));
     const int tile = std::min(requested?std::min(requested,tile_limit):preferred,
                               std::max(depth, budget / 16));
+    if(auto_tile&&tile!=auto_tile)throw std::logic_error("team-auto tile was not realized");
     const int staging = tile + 2 * depth;
     const int resident = budget - slots * staging;
     if (resident < min_res) throw std::logic_error("invalid tail plan");
@@ -122,7 +123,7 @@ Result team_tail(Shape s, std::vector<float>& state, std::size_t cap, int depth,
     const int cpu_batch=std::min(cpu_claim*tile,tail_env("PPFP_CPU_BATCH_PLANES",2*tile,1,128));
     r.cpu_batch_planes=use_cpu?cpu_batch:0;
     r.cpu_claim_tiles=use_cpu?cpu_claim:0;
-    const int copy_threads=tail_env("PPFP_TAIL_COPY_THREADS",1,1,2);
+    const int copy_threads=auto_copy_threads?auto_copy_threads:tail_env("PPFP_TAIL_COPY_THREADS",1,1,2);
     if(copy_threads==2&&(dynamic||omp_get_max_threads()<2))
         throw std::invalid_argument("two staging threads require GPU-tail and OMP_NUM_THREADS>=2");
 #if defined(__linux__)

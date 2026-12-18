@@ -5,7 +5,7 @@ root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$root"
 suite=${1:-ratio}
 trials=${TRIALS:-1}
-if [[ "$suite" == confirm || ( "$suite" == plan && ${2:-} == confirm ) ]]; then trials=${TRIALS:-3}; fi
+if [[ "$suite" == confirm || "$suite" == final-confirm || ( "$suite" == plan && ( ${2:-} == confirm || ${2:-} == final-confirm ) ) ]]; then trials=${TRIALS:-3}; fi
 if [[ "$suite" == plan ]]; then
   python3 benchmark/team_research.py plan --suite "${2:-all}" --trials "$trials"
   exit
