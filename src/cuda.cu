@@ -1,5 +1,6 @@
 #include "solver.hpp"
 #include "ooc.hpp"
+#include "tail_cpu.hpp"
 #include <cstdlib>
 #include <cuda_runtime.h>
 #ifdef PPFP_UPSTREAM_GPU

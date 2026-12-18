@@ -32,6 +32,22 @@ Tile-focus, one run per setting; fastest observed GPU-only and fastest observed 
 
 **The apparent Hybrid advantage disappears against the tile-tuned GPU control in this screen.** Neither the frozen fixed policy nor steal won against the faster matched GPU-only mode at any of the nine explicit 8/16/32 tile combinations. Guided and feedback were not tested with explicit tiles. The 64 GiB default-tail2 READY time fell from 70.578 to 45.347 s with tile32. This is a single-run exploratory observation, not a verified production rule. See [raw confirmation and tile results](benchmark/results/gpu4-confirm-tile-20261217/README.md).
 
+### Joint tile/CPU-share screen (2026-12-18)
+
+[Evidence commit `89a67d8`](https://github.com/raeyu0714/PP_FP/commit/89a67d8ee2371fae8363e08213e20d1077aae43f): **54/54 PASS**, sampled FP64 and common-site parity; all measurements use two host cores, 12 steps, T=2, and separate allocations. One observation per configuration; descriptive cross-tile minima, excluding zero-CPU fixed0 from Hybrid:
+
+| Working set | Fastest GPU-only (s, tile) | Fastest Hybrid (s, tile) | Hybrid slowdown |
+| --- | ---: | ---: | ---: |
+| 34 GiB | tail2 9.387, 16 | guided 9.804, 8 | 4.44% |
+| 48 GiB | tail2 25.642, 32 | guided 26.039, 32 | 1.55% |
+| 64 GiB (wide) | tail2 44.660, 16 | steal 44.852, 16 | 0.43% |
+
+Tail2 won all six shape/tile groups in this screen. The 64 GiB difference is small and not independently confirmed. At 64 GiB tile16, steal reduced total measured PCIe payload from 264.656 to 201.000 GiB (24.1%) but the CPU worker was busy for about 29.69 s of its 30.03 s loop. CPU computation and host staging compete for limited resources; transfer reduction does not by itself prove an end-to-end gain. See [raw joint screen](benchmark/results/gpu4-joint-focus-20261218/README.md).
+
+### Experimental CPU-local blocking
+
+The new CPU batch implementation keeps GPU tile ownership and cap unchanged. Within a claimed range, two-step CPU computation can process smaller independent Z batches with their own halos. The same intermediate buffer is reused. On the wide geometry at GPU tile16, the old nominal maximum scratch is 576 MiB; a CPU batch of 8 reduces it to 192 MiB (two FP32 fields, including four halo planes). Smaller batches can duplicate first-step halo work, so elapsed-time benefit is **unmeasured**. One-tile CPU claims are also an opt-in alternative to the historical up-to-two-tile claims. The default policy and GPU controls are unchanged.
+
 ### Next experiments and report
 
 | Suite | Planned jobs | Status |
@@ -39,21 +55,24 @@ Tile-focus, one run per setting; fastest observed GPU-only and fastest observed 
 | ratio | 51 | Complete (exploratory) |
 | confirm | 54 | Complete (default tile only) |
 | tile-focus | 48 | Complete (exploratory) |
-| joint-focus-wide | 18 | Pending; 64 GiB priority subset |
-| joint-focus | 54 | Pending; includes wide subset |
+| joint-focus | 54 | Complete (exploratory) |
+| cpu-batch-wide | 16 | Pending; 64 GiB priority subset |
+| cpu-batch | 48 | Pending; includes wide subset |
 | size | 64 | Pending; default tile diagnostic |
 | steps | 122 | Pending; default tile diagnostic |
 | depth | 36 | Pending; default tile diagnostic |
 | cores | 18 | Pending; default tile diagnostic |
 
-Start with the **wide 18-job subset** (a new screen; not an independent confirmation). It tests lower fixed CPU shares and previously untested tuned guided/feedback at tile16/32 against both GPU controls. If useful, run the full suite instead of duplicating the wide subset. Then freeze any candidate and strong GPU controls at their own chosen tiles and repeat independently; do not confuse same-tile ratios with across-tile best comparisons.
+Start with the **wide 16-job subset**. At GPU tile16 and tile32, it compares tail, tail2, the original steal, CPU-local batches 4/8/16, one-tile claims, and batch8 with one-tile claims. The original defaults are retained to distinguish kernel/host-processing improvements from allocation noise. Run the full suite instead if all three shapes are desired; neither is an independent confirmation.
 
 ```bash
-bash scripts/team_research.sh plan joint-focus-wide
-bash scripts/team_research.sh joint-focus-wide
-# Or run all three shapes (includes the wide subset):
-bash scripts/team_research.sh joint-focus
+bash scripts/team_research.sh plan cpu-batch-wide
+bash scripts/team_research.sh cpu-batch-wide
+# Or all three shapes (includes the wide subset):
+bash scripts/team_research.sh cpu-batch
 ```
+
+After the screen, freeze the strong GPU controls and selected Hybrid configuration(s) at their own tiles, then repeat independently. Do not use a single-run 0.43% difference as a stable ranking.
 
 The historical `size`, `steps`, `depth`, and `cores` presets remain unchanged. They are useful for mechanism diagnostics, but do not use their default-tile comparisons to claim speedup over tuned GPU-only. Repeat the chosen mode/tile settings on held-out geometries and steps before proposing a runtime selector.
 

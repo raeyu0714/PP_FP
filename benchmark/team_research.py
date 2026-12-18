@@ -66,6 +66,15 @@ def plan(suite):
         for gib,wide,fixed,tiles in selected:
             for tile in tiles:
                 add(suite,gib,12,['tail','tail2','fixed0','fixed10','fixed20',fixed,'steal','guided','feedback'],wide,tile=tile)
+    # CPU-local T=2 cache blocking, independent of GPU tile and claim size.
+    # Historical steal and both GPU controls are retained in each matched set.
+    if suite in ('cpu-batch','cpu-batch-wide'):
+        selected=[(64,True,(16,32))]
+        if suite=='cpu-batch':
+            selected+=[(34,False,(8,16)),(48,False,(16,32))]
+        for gib,wide,tiles in selected:
+            for tile in tiles:
+                add(suite,gib,12,['tail','tail2','steal','steal-b4','steal-b8','steal-b16','steal-c1','steal-b8-c1'],wide,tile=tile)
     return rows
 
 def env_for(row):
@@ -73,6 +82,12 @@ def env_for(row):
     x,y,z,steps=row['dims']; plane=16*x*y
     cap=min(TEN_CAP,plane*z)
     variant=row['variant']; depth=row['depth']; cores=row['cores']
+    # Keep the full variant label in plan/CSV, decode only for solver dispatch.
+    batch_variant=re.fullmatch(r'(steal)(?:-b(4|8|16))?(?:-c(1))?',variant)
+    if batch_variant:
+        variant=batch_variant.group(1)
+        if batch_variant.group(2): e['PPFP_CPU_BATCH_PLANES']=batch_variant.group(2)
+        if batch_variant.group(3): e['PPFP_CPU_CLAIM_TILES']=batch_variant.group(3)
     cut=max(0,z-cap//plane+1)
     e.update(OMP_NUM_THREADS=str(cores),OMP_PROC_BIND='false',PPFP_TEAM_T=str(depth),
              PPFP_OOC_BYTES=str(cap),PPFP_VALIDATION_CUT=str(min(z-3,cut)))
@@ -125,6 +140,14 @@ def run(exe,row,out,timeout):
     if mode=='gpu-team-tail' and (int(m['CPU_PLANE_UPDATES'])!=0 or int(m['TAIL_COPY_THREADS'])!=(2 if row['variant']=='tail2' else 1)): raise ValueError('invalid tail baseline')
     if row['tile'] and int(m['OOC_SLAB_PLANES'])!=row['tile']: raise ValueError('requested tile not realized')
     if int(m['TEAM_T'])!=row['depth']: raise ValueError('depth changed')
+    if row['variant'].startswith('steal-'):
+        claim=int(e.get('PPFP_CPU_CLAIM_TILES','2'))
+        batch=min(claim*row['tile'],int(e.get('PPFP_CPU_BATCH_PLANES',str(2*row['tile']))))
+        if int(m['CPU_CLAIM_TILES'])!=claim or int(m['CPU_BATCH_PLANES'])!=batch:
+            raise ValueError('requested CPU batch or claim not realized')
+        if int(m['CPU_PLANE_UPDATES'])<=0: raise ValueError('candidate did no CPU stencil work')
+        scratch=8*x*y*min(batch+4,int(m['OOC_TAIL_PLANES'])+1) if row['depth']==2 else 0
+        if int(m['CPU_SCRATCH_BYTES'])!=scratch: raise ValueError('CPU scratch size mismatch')
     result=dict(row,mode=mode,cap=cap,physical_overflow=16*x*y*z>total,process_ms=elapsed,metrics=m,
                 job=os.getenv('SLURM_JOB_ID'),node=os.uname().nodename,
                 affinity=sorted(os.sched_getaffinity(0)),revision=subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip())
@@ -134,7 +157,7 @@ def run(exe,row,out,timeout):
 def main():
     p=argparse.ArgumentParser()
     p.add_argument('action',choices=['plan','run','collect'])
-    p.add_argument('--suite',choices=['all','ratio','size','steps','tile','depth','cores','confirm','tile-focus','joint-focus','joint-focus-wide'],default='all')
+    p.add_argument('--suite',choices=['all','ratio','size','steps','tile','depth','cores','confirm','tile-focus','joint-focus','joint-focus-wide','cpu-batch','cpu-batch-wide'],default='all')
     p.add_argument('--trials',type=int,default=1)
     p.add_argument('--plan-file',type=Path)
     p.add_argument('--index',type=int)
@@ -181,7 +204,7 @@ def main():
         results.append(dict(row,index=i,status=status,ready_ms=m['READY_MS'],loop_ms=m['TIME_MS'],
             process_ms=r['process_ms'],cpu_fraction=cpu/(cpu+gpu),cpu_spill_fraction=cpu/max(1,int(m['OOC_TAIL_PLANES'])*key[-1]) if int(m['OOC_TAIL_PLANES']) else '',
             gcells_s=(key[0]-2)*(key[1]-2)*(key[2]-2)*key[-1]/(float(m['READY_MS'])*1e6),
-            physical_overflow=r['physical_overflow'],cap=r['cap'],**{k:m.get(k,'') for k in ('OOC_H2D_BYTES','OOC_D2H_BYTES','OOC_DEVICE_BYTES','OOC_SLAB_PLANES','OOC_TAIL_PLANES','PACK_MS','COMMIT_MS','CPU_MS','WAIT_MS','DYNAMIC_CPU_WAIT_MS','FEEDBACK_FIRST_TILES','FEEDBACK_LAST_TILES','FEEDBACK_CHANGES','TAIL_COPY_THREADS','VALIDATION','VALIDATION_MAX_RATIO')}))
+            physical_overflow=r['physical_overflow'],cap=r['cap'],**{k:m.get(k,'') for k in ('OOC_H2D_BYTES','OOC_D2H_BYTES','OOC_DEVICE_BYTES','OOC_SLAB_PLANES','OOC_TAIL_PLANES','PACK_MS','COMMIT_MS','CPU_MS','WAIT_MS','DYNAMIC_CPU_WAIT_MS','FEEDBACK_FIRST_TILES','FEEDBACK_LAST_TILES','FEEDBACK_CHANGES','TAIL_COPY_THREADS','CPU_BATCH_PLANES','CPU_CLAIM_TILES','CPU_SCRATCH_BYTES','VALIDATION','VALIDATION_MAX_RATIO')}))
     fields=list(dict.fromkeys(k for r in results for k in r))
     with (a.out/'summary.csv').open('w',newline='') as f:
         w=csv.DictWriter(f,fields);w.writeheader();w.writerows(results)

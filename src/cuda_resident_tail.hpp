@@ -15,52 +15,6 @@ int tail_env(const char* name,int fallback,int low,int high) {
     return value;
 }
 
-// The CPU stencil leaves fixed faces untouched. Copy only the needed faces;
-// do not pack the whole source chunk. Z=0 is a genuine physical face, whereas
-// chunk edges at higher Z are supplied by the previous global generation.
-void cpu_tail_faces(Shape local,const float* in,float* out,int begin,int end) {
-    const auto p=plane(local);
-    const auto x=std::size_t(local.nx), row=x*sizeof(float);
-    for(int z=begin;z<end;++z) {
-        const auto base=std::size_t(z)*p;
-        std::memcpy(out+base,in+base,row);
-        std::memcpy(out+base+p-x,in+base+p-x,row);
-        for(int y=1;y<local.ny-1;++y) {
-            const auto i=base+std::size_t(y)*x;
-            out[i]=in[i];
-            out[i+x-1]=in[i+x-1];
-        }
-    }
-}
-
-void cpu_tail_batch(Shape s,int first,int end,int t,const float* src,std::size_t src_stride,
-                    float* dst,std::size_t dst_stride,float* mid) {
-    const int lo=std::max(0,first-t);
-    const Shape local{s.nx,s.ny,end+t-lo,t};
-    const auto p=plane(s), m=volume(local), base=p*lo;
-    const auto* u=src+base; const auto* v=src+src_stride+base;
-    auto* a=dst+base; auto* b=dst+dst_stride+base;
-    const int begin=first-lo,last=end-lo;
-    cpu_tail_faces(local,u,a,begin,last);
-    cpu_tail_faces(local,v,b,begin,last);
-    if(t==1) {
-        cpu_step_fields(local,u,v,a,b,begin,last);
-    } else {
-        const int wide=std::max(1,begin-1);
-        // The previous generation contains both sides of the task, including
-        // the neighbors of the first-step ghost. Nothing reads the new output
-        // until every CPU and GPU task in the epoch has completed.
-        if(lo==0) {
-            std::memcpy(mid,u,p*sizeof(float));
-            std::memcpy(mid+m,v,p*sizeof(float));
-        }
-        cpu_tail_faces(local,u,mid,wide,last+1);
-        cpu_tail_faces(local,v,mid+m,wide,last+1);
-        cpu_step_fields(local,u,v,mid,mid+m,wide,last+1);
-        cpu_step_fields(local,mid,mid+m,a,b,begin,last);
-    }
-}
-
 struct TailWorker {
     std::thread worker;
     ~TailWorker() { if(worker.joinable())worker.join(); }
@@ -162,6 +116,12 @@ Result team_tail(Shape s, std::vector<float>& state, std::size_t cap, int depth,
     int fixed_tiles=feedback?(shareable?std::max(1,(shareable+2)/3):0):
         stealing?0:int((static_cast<long long>(shareable)*fixed_percent+99)/100);
     const bool use_cpu=stealing?shareable>0:fixed_tiles>0;
+    // CPU compute sub-batches and claim granularity are independent of the GPU tile.
+    // Default retains the historical up-to-two-tile batch.
+    const int cpu_claim=tail_env("PPFP_CPU_CLAIM_TILES",2,1,2);
+    const int cpu_batch=std::min(cpu_claim*tile,tail_env("PPFP_CPU_BATCH_PLANES",2*tile,1,128));
+    r.cpu_batch_planes=use_cpu?cpu_batch:0;
+    r.cpu_claim_tiles=use_cpu?cpu_claim:0;
     const int copy_threads=tail_env("PPFP_TAIL_COPY_THREADS",1,1,2);
     if(copy_threads==2&&(dynamic||omp_get_max_threads()<2))
         throw std::invalid_argument("two staging threads require GPU-tail and OMP_NUM_THREADS>=2");
@@ -207,9 +167,10 @@ Result team_tail(Shape s, std::vector<float>& state, std::size_t cap, int depth,
     Pinned locked(direct ? 4*spill : 4*slots*work);
     TailCopyHelper copier(copy_threads);
     std::vector<float> second(direct ? 0 : 2*spill);
-    // At most two adjacent GPU-sized tiles per CPU claim, plus T=2 halos.
-    const auto cpu_depth=std::min<std::size_t>(2*tile+4,std::size_t(k)+1);
+    // Only one CPU sub-batch lives in intermediate scratch at a time.
+    const auto cpu_depth=tail_cpu_scratch_planes(tile,cpu_batch,k+1);
     std::vector<float> intermediate(use_cpu&&depth==2?2*p*cpu_depth:0);
+    r.cpu_scratch_bytes=intermediate.size()*sizeof(float);
     float* src = direct ? locked.p : state.data();
     float* dst = direct ? locked.p + 2*spill : second.data();
     std::size_t src_stride = direct ? spill : n, dst_stride = spill;
@@ -293,7 +254,7 @@ Result team_tail(Shape s, std::vector<float>& state, std::size_t cap, int depth,
                 const auto work_cpu=[&](int a,int b) {
                     const int z0=start_of(a),z1=start_of(b);
                     const auto tick=Clock::now();
-                    cpu_tail_batch(s,z0,z1,t,src,src_stride,dst,dst_stride,intermediate.data());
+                    cpu_tail_batches(s,z0,z1,t,src,src_stride,dst,dst_stride,intermediate.data(),cpu_batch,cpu_step_fields);
                     cpu_ms+=since(tick);
                     ++cpu_claims; cpu_tiles+=b-a;
                     cpu_updates+=static_cast<long long>(z1-z0)*t;
@@ -305,13 +266,13 @@ Result team_tail(Shape s, std::vector<float>& state, std::size_t cap, int depth,
                     work_cpu(0,1);
                     for(;;) {
                         const int remaining=shareable-cursor.load(std::memory_order_relaxed);
-                        const auto iy=claim(guided&&remaining<=8?1:2);
+                        const auto iy=claim(guided&&remaining<=8?1:cpu_claim);
                         if(iy.first==iy.second)break;
                         work_cpu(iy.first,iy.second);
                     }
                 } else {
                     for(int j=0;j<fixed_tiles;) {
-                        const auto end=j+std::min(2,fixed_tiles-j);
+                        const auto end=j+std::min(cpu_claim,fixed_tiles-j);
                         work_cpu(j,end);
                         j=end;
                     }

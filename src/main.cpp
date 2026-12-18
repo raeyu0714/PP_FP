@@ -160,6 +160,9 @@ int main(int argc,char** argv) try {
                  <<"\nDYNAMIC_SPILL_GPU_PLANE_UPDATES="<<r.dynamic_spill_gpu
                  <<"\nDYNAMIC_RESIDENT_GPU_PLANE_UPDATES="<<r.dynamic_resident_gpu
                  <<"\nDYNAMIC_CPU_THREADS="<<r.dynamic_cpu_threads
+                 <<"\nCPU_BATCH_PLANES="<<r.cpu_batch_planes
+                 <<"\nCPU_CLAIM_TILES="<<r.cpu_claim_tiles
+                 <<"\nCPU_SCRATCH_BYTES="<<r.cpu_scratch_bytes
                  <<"\nDYNAMIC_AFFINITY_CPUS="<<r.dynamic_affinity_cpus
                  <<"\nDYNAMIC_CPU_WAIT_MS="<<r.dynamic_cpu_wait
                  <<"\nDYNAMIC_CPU_SAMPLE_Z="<<r.dynamic_cpu_sample<<'\n';

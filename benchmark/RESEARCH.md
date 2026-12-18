@@ -95,3 +95,20 @@ bash scripts/team_research.sh joint-focus       # 54 jobs: 3 shapes x 2 tiles x 
 The screen retains the originally frozen fixed ratios (33/30/40), adds fixed0 (hybrid-path zero-CPU diagnostic), fixed10 and fixed20, and tests steal, guided, feedback and both GPU-only controls. The wide case comes first in the full suite. Uses the existing solver, same 12 steps, two cores, T=2, buffer cap and validation. Test tile8/16 on 34 GiB and tile16/32 on 48 and 64 GiB. These are screening choices, not guaranteed optima (tile32 is the upper endpoint of the earlier focused screen). Check actual CPU spill fraction because integer tile assignment can quantize fixed percentages. For 64 GiB the prior steal tile16 used ~26.1% of spill instead of the default ~36.2%, motivating the lower ratios. Use the same-tile collector and also compare best GPU vs best Hybrid per geometry across tiles. Independent confirmation must retain the best GPU configuration(s) and use fresh allocations; do not pool a screen with confirmation or treat selected minima as confirmed. Further tile expansion should be considered only with valid capacity and actual tile realization.
 
 If tuned GPU-only still wins, report that negative result rather than force CPU participation. A new integration algorithm would decouple CPU claim size from GPU tile size or schedule host copies and stencil work based on measured critical-path costs. That is a proposed next implementation; no change to kernels in this commit.
+
+## Follow-up after joint tile/share screen (`89a67d8`)
+
+The [54-run screen](results/gpu4-joint-focus-20261218/README.md) passed sampled FP64 and common-site parity. Tail2 was fastest at every tested shape/tile, with separate cross-tile GPU/Hybrid minima of 9.387/9.804 s, 25.642/26.039 s and 44.660/44.852 s. The wide case is effectively a near tie in this single screen. At tile16 in the wide case, steal's total PCIe payload decreased from 264.656 to 201.000 GiB, while CPU time was 29.69 s of the 30.03 s solver loop. Do not add overlapping timers.
+
+### CPU-local T=2 batching (experimental solver implementation)
+
+`PPFP_CPU_BATCH_PLANES` limits the number of owned planes per independent CPU temporal batch, not the GPU's ownership tile. T=2 CPU batches recompute their own first-step dependency halo, write disjoint output interiors, and reuse a smaller intermediate buffer; T=1 is unchanged. `PPFP_CPU_CLAIM_TILES` allows one rather than two ownership tiles per claim (guided's existing smaller final claims remain). Unset options retain historical behavior. This is integration code, not a change to either upstream stencil kernel. It reduces the scratch footprint but might increase redundant work; no performance improvement is asserted until GPU4 runs. Metrics include CPU_BATCH_PLANES, CPU_CLAIM_TILES and CPU_SCRATCH_BYTES. The host unit test exercises the actual batch helper with an exact two-field toy stencil, varying strides, physical/internal seams, depths and batch sizes.
+
+```bash
+bash scripts/team_research.sh plan cpu-batch-wide
+bash scripts/team_research.sh cpu-batch-wide  # 16 jobs, 64 GiB, tile16/32
+# OR run full set (includes wide):
+bash scripts/team_research.sh cpu-batch       # 48 jobs
+```
+
+Each tile includes tail, tail2, steal, steal-b4, steal-b8, steal-b16, steal-c1, steal-b8-c1 (b = CPU sub-batch planes, c = CPU claim tiles). The collector verifies candidate CPU work and realized settings. On 64 GiB tile16, the nominal T=2 scratch falls from 576 MiB to 192 MiB with b8; halo recomputation can trade off memory locality. Tune only on this screen, then independently confirm the best observed GPU and Hybrid configurations (including distinct tiles where appropriate). If Hybrid does not win, retain the negative result and choose GPU-only for the measured case rather than force CPU work. The proposed automatic mode-selection policy has not yet been implemented.
