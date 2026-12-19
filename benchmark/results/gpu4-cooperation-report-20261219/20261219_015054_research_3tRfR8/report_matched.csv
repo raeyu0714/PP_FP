@@ -1,0 +1,7 @@
+group,dims,depth,cores,trial,control,control_tile,candidate,candidate_tile,realized_tile,auto_mode,control_ready_ms,candidate_ready_ms,control_over_candidate
+report-mechanisms,"[1024, 2048, 2048, 12]",2,1,0,tail,16,auto,0,32,tail,45119.606965,48656.43355,0.9273101966800441
+report-mechanisms,"[1024, 2048, 2048, 12]",2,2,0,tail2,16,auto,0,32,tail2,44261.089028,44488.547951,0.9948872477642893
+report-mechanisms,"[1024, 2048, 2048, 12]",2,2,0,tail2,16,steal,16,16,,44261.089028,46142.601988,0.9592239518592967
+report-mechanisms,"[1024, 2048, 2048, 12]",2,2,0,tail2,16,tail,16,16,,44261.089028,47242.229069,0.9368967108506698
+report-mechanisms,"[1024, 2048, 2048, 12]",1,2,0,tail2,16,auto,0,32,tail2,70074.15214,70871.068141,0.9887554114548619
+report-mechanisms,"[1024, 2048, 2048, 12]",1,2,0,tail2,16,steal,16,16,,70074.15214,61237.92823,1.1442933189511661

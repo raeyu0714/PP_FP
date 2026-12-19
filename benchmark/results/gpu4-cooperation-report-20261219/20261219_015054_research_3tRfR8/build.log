@@ -1,0 +1,54 @@
+-- The CXX compiler identification is GNU 15.2.0
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/bin/c++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Found OpenMP_CXX: -fopenmp (found version "4.5")
+-- Found OpenMP: TRUE (found version "4.5")
+-- Found OpenMP_CXX: -fopenmp (found version "4.5")
+-- Found OpenMP_CXX: -fopenmp (found version "4.5")
+-- The CUDA compiler identification is NVIDIA 13.3.73 with host compiler GNU 15.2.0
+-- Detecting CUDA compiler ABI info
+-- Detecting CUDA compiler ABI info - done
+-- Check for working CUDA compiler: /usr/local/cuda-13.3/bin/nvcc - skipped
+-- Detecting CUDA compile features
+-- Detecting CUDA compile features - done
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD - Success
+-- Found Threads: TRUE
+-- Configuring done (3.0s)
+-- Generating done (0.0s)
+-- Build files have been written to: /home/pp26s108/pp-fp-runs/62357df/build-gpu4/research-20261219_015054_research_3tRfR8
+[ 15%] Building CXX object CMakeFiles/test_scheduler.dir/tests/scheduler_test.cpp.o
+[ 15%] Building CXX object upstream-cpu/CMakeFiles/stencil_cpu.dir/src/cpu/cpu.cpp.o
+[ 23%] Linking CXX executable test_scheduler
+[ 23%] Built target test_scheduler
+[ 30%] Building CXX object CMakeFiles/test_ooc.dir/tests/ooc_test.cpp.o
+[ 38%] Linking CXX executable test_ooc
+[ 38%] Built target test_ooc
+[ 46%] Building CXX object CMakeFiles/test_tail_cpu.dir/tests/tail_cpu_test.cpp.o
+[ 53%] Linking CXX static library libstencil_cpu.a
+[ 53%] Built target stencil_cpu
+[ 61%] Linking CXX executable test_tail_cpu
+[ 69%] Building CXX object CMakeFiles/test_tail_auto.dir/tests/tail_auto_test.cpp.o
+[ 69%] Built target test_tail_cpu
+[ 76%] Building CXX object CMakeFiles/ppfp.dir/src/main.cpp.o
+[ 84%] Linking CXX executable test_tail_auto
+[ 84%] Built target test_tail_auto
+[ 92%] Building CUDA object CMakeFiles/ppfp.dir/src/cuda.cu.o
+[100%] Linking CXX executable ppfp
+[100%] Built target ppfp
+Test project /home/pp26s108/pp-fp-runs/62357df/build-gpu4/research-20261219_015054_research_3tRfR8
+    Start 1: scheduler
+1/4 Test #1: scheduler ........................   Passed    0.00 sec
+    Start 2: ooc
+2/4 Test #2: ooc ..............................   Passed    0.00 sec
+    Start 3: tail_cpu
+3/4 Test #3: tail_cpu .........................   Passed    0.00 sec
+    Start 4: tail_auto
+4/4 Test #4: tail_auto ........................   Passed    0.00 sec
+
+100% tests passed, 0 tests failed out of 4
+
+Total Test time (real) =   0.01 sec

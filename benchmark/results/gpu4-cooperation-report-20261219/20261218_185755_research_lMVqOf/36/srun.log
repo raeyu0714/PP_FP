@@ -1,0 +1,9 @@
+Job 428212 index 36
+Traceback (most recent call last):
+  File "/home/pp26s108/pp-fp-runs/62357df/benchmark/coop_batch.py", line 61, in worker
+    run(exe, row, dest, 265, deadline=deadline)
+    ~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/pp26s108/pp-fp-runs/62357df/benchmark/team_research.py", line 171, in run
+    if cap+TEN_HEADROOM>free: raise RuntimeError('fixed cap unavailable')
+                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+RuntimeError: fixed cap unavailable

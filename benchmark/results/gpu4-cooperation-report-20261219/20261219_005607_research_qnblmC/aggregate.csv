@@ -1,0 +1,10 @@
+group,dims,depth,tile,cores,variant,valid_runs,planned_runs,ready_median_ms,ready_min_ms,ready_max_ms,matched_sets,median_tail_over_variant,median_faster_gpu_control_over_variant,min_faster_gpu_control_over_variant,max_faster_gpu_control_over_variant,wins_vs_both_gpu_controls
+final-confirm,"[1024, 1024, 2176, 12]",2,16,2,tail2,3,3,9804.759629,9775.829794,9859.662824,0,,,,,0
+final-confirm,"[1024, 1024, 2176, 12]",2,8,2,guided,3,3,9860.871008,9774.928317,9903.917973,0,,,,,0
+final-confirm,"[1024, 1024, 2176, 12]",2,0,2,auto,3,3,9762.436993,9391.492978,9864.803064,0,,,,,0
+final-confirm,"[1024, 1024, 3072, 12]",2,32,2,guided,3,3,26772.72119,26671.706556,26817.803152,0,,,,,0
+final-confirm,"[1024, 1024, 3072, 12]",2,32,2,tail2,3,3,25777.50552,25760.845668,27702.416463,0,,,,,0
+final-confirm,"[1024, 1024, 3072, 12]",2,0,2,auto,3,3,25722.849421,25561.170872,25797.310384,0,,,,,0
+final-confirm,"[1024, 2048, 2048, 12]",2,16,2,steal,3,3,46524.932189,46054.273572,46632.164662,0,,,,,0
+final-confirm,"[1024, 2048, 2048, 12]",2,16,2,tail2,3,3,44702.509408,44640.321408,44926.433149,0,,,,,0
+final-confirm,"[1024, 2048, 2048, 12]",2,0,2,auto,3,3,44559.511613,44421.707142,44563.266588,0,,,,,0

@@ -1,0 +1,6 @@
+group,dims,depth,tile,cores,variant,valid_runs,planned_runs,ready_median_ms,ready_min_ms,ready_max_ms,matched_sets,median_tail_over_variant,median_faster_gpu_control_over_variant,min_faster_gpu_control_over_variant,max_faster_gpu_control_over_variant,wins_vs_both_gpu_controls
+coop-large-80g-y1024-s12-b32598130688-c2-t2,"[1024, 1024, 5120, 12]",2,16,2,feedback,1,1,62116.454916,62116.454916,62116.454916,0,,,,,0
+coop-large-80g-y1024-s12-b32598130688-c2-t2,"[1024, 1024, 5120, 12]",2,16,2,fixed30,1,1,62037.934427,62037.934427,62037.934427,0,,,,,0
+coop-large-80g-y1024-s12-b32598130688-c2-t2,"[1024, 1024, 5120, 12]",2,16,2,guided,1,1,60287.822636,60287.822636,60287.822636,0,,,,,0
+coop-large-80g-y1024-s12-b32598130688-c2-t2,"[1024, 1024, 5120, 12]",2,16,2,steal,1,1,60636.467337,60636.467337,60636.467337,0,,,,,0
+coop-large-80g-y1024-s12-b32598130688-c2-t2,"[1024, 1024, 5120, 12]",2,16,2,tail2,1,1,61517.916741,61517.916741,61517.916741,0,,,,,0
