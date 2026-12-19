@@ -1,0 +1,7 @@
+group,dims,depth,tile,cores,variant,valid_runs,planned_runs,ready_median_ms,ready_min_ms,ready_max_ms,matched_sets,median_tail_over_variant,median_faster_gpu_control_over_variant,min_faster_gpu_control_over_variant,max_faster_gpu_control_over_variant,wins_vs_both_gpu_controls
+coop-focus-64g-y2048-s12-b32598130688-c2-t1,"[1024, 2048, 2048, 12]",1,16,2,fixed30,5,5,63024.691165,62165.911005,71917.059424,0,,,,,0
+coop-focus-64g-y2048-s12-b32598130688-c2-t1,"[1024, 2048, 2048, 12]",1,16,2,steal,5,5,59397.339209,59035.417143,63396.407127,0,,,,,0
+coop-focus-64g-y2048-s12-b32598130688-c2-t1,"[1024, 2048, 2048, 12]",1,16,2,tail2,5,5,69495.942913,61978.551829,83821.233242,0,,,,,0
+coop-focus-64g-y2048-s12-b32598130688-c2-t2,"[1024, 2048, 2048, 12]",2,16,2,fixed30,5,5,45010.804078,44469.279214,48723.670139,0,,,,,0
+coop-focus-64g-y2048-s12-b32598130688-c2-t2,"[1024, 2048, 2048, 12]",2,16,2,steal,5,5,44810.542112,43162.913882,46008.698688,0,,,,,0
+coop-focus-64g-y2048-s12-b32598130688-c2-t2,"[1024, 2048, 2048, 12]",2,16,2,tail2,5,5,45724.894614,43203.716977,49041.51965,0,,,,,0

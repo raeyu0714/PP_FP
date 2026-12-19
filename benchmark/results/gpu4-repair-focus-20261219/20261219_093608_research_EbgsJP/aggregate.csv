@@ -1,0 +1,3 @@
+group,dims,depth,tile,cores,variant,valid_runs,planned_runs,ready_median_ms,ready_min_ms,ready_max_ms,matched_sets,median_tail_over_variant,median_faster_gpu_control_over_variant,min_faster_gpu_control_over_variant,max_faster_gpu_control_over_variant,wins_vs_both_gpu_controls
+coop-ratio-64g-y2048-s12-b32598130688-c2-t2,"[1024, 2048, 2048, 12]",2,16,2,fixed30,1,1,44550.885205,44550.885205,44550.885205,0,,,,,0
+coop-ratio-64g-y2048-s12-b32598130688-c2-t2,"[1024, 2048, 2048, 12]",2,16,2,fixed50,1,1,51154.046351,51154.046351,51154.046351,0,,,,,0
