@@ -48,3 +48,16 @@ bash scripts/cooperation.sh confirm --source results/REPLACE_WITH_RATIO_DIRECTOR
 - cooperation.csv 含 READY_MS 中位數、最小最大值、逐輪 GPU 時間除以候選時間的中位數、大於 1 的次數、雙向 PCIe GiB 中位數。median_gap_pct 為逐輪 (候選時間 / 選定固定比例時間 − 1) × 100 的中位數，負值較快。缺資料時標 INCOMPLETE，不作該比較。
 - summary.csv 保留實際 CPU 比例、吞吐量、setup、pack、CPU、H2D、kernel、D2H、commit、wait、gather 等原始資料。各階段可重疊，不能直接相加，也不能將 host wait 當作 GPU idle。READY_MS 從輸入已在主記憶體到輸出可用，不含輸入生成與驗證。
 - 建置及測量每次最多 2 CPU、5 分鐘。以完整程序時間估計每批 260 秒，批內依序執行，同一輪和核心數才能同批。實際配置數見 batches.tsv，另有 batch-N.log。時間不足時將剩餘項目各自重排一次。若完整預熱已完成但計分放不下，保留 warmup.json，下一次配置只重做正確性檢查與計分。summary.csv 中 warmup_job 和 job 不同代表跨配置預熱，無法保證同一 GPU 的快取仍有效。單一程序超出配置預算仍會失敗。失敗先看 jobs.tsv、對應編號的 srun.log 和 solver.log。請保留整個結果目錄，含 plan.json、binary.sha256、revision.txt、upstream-pins.txt 和失敗紀錄。
+
+## GPU4 補測及主要假設驗證
+
+```bash
+export PYTHONPATH="$HOME/pp-fp-runs/numpy-site:${PYTHONPATH:-}"
+export RESEARCH_NODE=gpu4
+bash scripts/cooperation.sh repair
+bash scripts/cooperation.sh focus
+```
+
+- repair 讀取 5cfd8e6 的原始檔，重建 cores 報表，僅補 64 GiB ratio 的 fixed30 和 fixed50。顯存不足時維持原預算，另排一次。新目錄下 merged-ratio 保留每列來源及 binary 雜湊，重做共同位置比對。補測與原始測量跨批次，只供選參。若要跑原有完整確認，使用 confirm --source 加上輸出的 merged-ratio 路徑。原始 43 筆不重跑。
+- focus 為獨立五輪確認，無須等待 repair。固定 64 GiB 寬網格、12 步、兩核與 16 層分配單位。各自使用原有 T=1 和 T=2 路徑比較 tail2、fixed30、steal，合計 30 筆。此處 median_gap_pct 的參考為預先指定的 fixed30。僅在相同 T 內計算排程加速，另列跨 T 的絕對時間。
+- [重建的 cores 報表](results/gpu4-cooperation-report-20261219/cores-recovered.csv)來自原本七筆 result.json。一核組只有 tail，該列比值 1 代表自身對照。

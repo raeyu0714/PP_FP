@@ -13,7 +13,7 @@ from statistics import median
 
 from team_sweep import TEN_CAP, GiB
 
-SUITES = ('pilot', 'ratio', 'confirm', 'size', 'cap', 'steps', 'cores', 'large', 'depth')
+SUITES = ('pilot', 'ratio', 'confirm', 'size', 'cap', 'steps', 'cores', 'large', 'depth', 'focus')
 FIXED = ['fixed%d' % i for i in range(0, 101, 10)]
 POLICIES = ['tail2', 'fixed30', 'steal', 'guided', 'feedback']
 SIZES = (34, 48, 64)
@@ -84,7 +84,13 @@ def make_plan(suite, repeats, source=None):
                             cap_bytes=limit, depth=depth, tile=tile, cores=cores,
                             warmup=repeats == 5, **extra) for v in dict.fromkeys(variants)])
 
-    if suite == 'pilot':
+    if suite == 'focus':
+        if repeats != 5:
+            raise ValueError('focus requires five trials')
+        for depth in (1, 2):
+            add(64, ['tail2', 'fixed30', 'steal'], wide=True, depth=depth,
+                selected_static='fixed30')
+    elif suite == 'pilot':
         add(64, POLICIES, steps=32, wide=True)
         add(64, POLICIES, cap=8 * GiB, wide=True)
         add(64, POLICIES, wide=True)
@@ -131,7 +137,7 @@ def report(results, out):
     output = []
     for group, trials in groups.items():
         first = next(iter(trials.values()))
-        baseline = 'tail2' if 'tail2' in first else 'resident'
+        baseline = next(v for v in ('tail2', 'resident', 'tail') if v in first)
         selected = first[baseline].get('selected_static', '')
         for variant in first:
             rows = [t[variant] for t in trials.values()]
@@ -163,7 +169,7 @@ if __name__ == '__main__':
     parser.add_argument('--source', type=Path)
     parser.add_argument('--trials', type=int)
     args = parser.parse_args()
-    count = args.trials if args.trials is not None else (5 if args.suite == 'confirm' else 1)
+    count = args.trials if args.trials is not None else (5 if args.suite in ('confirm', 'focus') else 1)
     from coop_batch import batches
     rows = make_plan(args.suite, count, args.source)
     print(f'{len(rows)} measurements / {len(list(batches(rows)))} planned allocations', file=sys.stderr)

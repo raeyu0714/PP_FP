@@ -5,6 +5,16 @@ if [[ ${1:-} == plan ]]; then
     shift
     exec python3 benchmark/cooperation.py "$@"
 fi
+if [[ ${1:-} == repair ]]; then
+    mkdir -p results
+    python3 benchmark/repair_ratio.py cores "$(mktemp -d results/cores-XXXXXX)"
+    work=$(mktemp -d)
+    trap 'rm -f "$work/plan.json" "$work/result"; rmdir "$work"' EXIT
+    python3 benchmark/repair_ratio.py plan > "$work/plan.json"
+    COOP_RESULT_FILE="$work/result" COOP_BATCH=1 RESEARCH_PLAN="$work/plan.json" bash scripts/team_research.sh ratio
+    python3 benchmark/repair_ratio.py merge "$(cat "$work/result")"
+    exit
+fi
 if [[ ${1:-} == main ]]; then
     result=$(mktemp)
     trap 'rm -f "$result"' EXIT

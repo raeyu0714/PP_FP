@@ -33,6 +33,20 @@ class TestCampaign(unittest.TestCase):
                     self.assertEqual(env['PPFP_DYNAMIC_CHUNK'], '16')
         self.assertEqual(len(runner.plan('final-confirm')), 9)
 
+    def test_focus_and_single_core(self):
+        rows = coop.make_plan('focus', 5)
+        self.assertEqual(len(rows), 30)
+        for depth in (1, 2):
+            for trial in range(5):
+                variants = [r['variant'] for r in rows if r['depth']==depth and r['trial']==trial]
+                self.assertCountEqual(variants, ['tail2', 'fixed30', 'steal'])
+        row = coop.make_plan('cores', 1)[0]
+        row.update(status='PASS', ready_ms=10, OOC_H2D_BYTES=1, OOC_D2H_BYTES=1)
+        with tempfile.TemporaryDirectory() as d:
+            coop.report([row], Path(d))
+            with (Path(d)/'cooperation.csv').open() as stream:
+                self.assertEqual(next(csv.DictReader(stream))['baseline'], 'tail')
+
     def test_packing(self):
         for suite in ('pilot', 'ratio', 'size', 'steps', 'cores', 'depth', 'cap', 'large'):
             rows = coop.make_plan(suite, 1 if suite=='ratio' else 2)

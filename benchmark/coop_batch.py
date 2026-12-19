@@ -64,6 +64,12 @@ def worker(out, exe, indices):
                 if pos or (not already_warm and (dest/'warmup.json').exists()):
                     break  # retry with an entire allocation
                 (dest/'failed').write_text('timeout\n')
+            except RuntimeError as error:
+                traceback.print_exc(file=log)
+                if str(error) == 'fixed cap unavailable':
+                    (dest/'cap_unavailable').touch()
+                else:
+                    (dest/'failed').write_text('error\n')
             except Exception:
                 traceback.print_exc(file=log)
                 (dest/'failed').write_text('error\n')
@@ -94,7 +100,7 @@ def dispatch(out, exe, slurm):
                     code = 0
                 elif (dest/'failed').exists():
                     code = 1
-                elif (i not in retried and (len(indices)>1 or (dest/'warmup.json').exists())
+                elif (i not in retried and (len(indices)>1 or (dest/'warmup.json').exists() or (dest/'cap_unavailable').exists())
                       and (rc == 0 or (out/str(indices[0])/'srun.log').exists())):
                     retried.add(i)
                     queue.append([i])  # one bounded retry, never rerun a completed row
